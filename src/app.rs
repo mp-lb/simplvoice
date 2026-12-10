@@ -1,0 +1,390 @@
+//! The running app: a GApplication that stays alive in the background (so
+//! the model stays loaded), owns the dictation state machine and shows the
+//! settings window on demand.
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
+use std::process::ExitCode;
+use std::rc::{Rc, Weak};
+
+use crate::config::Config;
+use crate::engine::{self, Engine, Request};
+use crate::recorder::Recorder;
+use crate::runtime::Runtime;
+use crate::{models, output, window, APP_ID};
+
+pub fn run(background: bool) -> ExitCode {
+    let app = adw::Application::builder().application_id(APP_ID).build();
+    let controller: Rc<OnceCell<Rc<Controller>>> = Rc::default();
+    let skip_activate = Cell::new(background);
+
+    app.connect_startup({
+        let controller = controller.clone();
+        move |app| match Controller::new(app) {
+            Ok(c) => {
+                add_actions(app, &c);
+                // Keep running with no window open.
+                std::mem::forget(app.hold());
+                let _ = controller.set(c);
+            }
+            Err(e) => {
+                eprintln!("simplvoice: {e}");
+                app.quit();
+            }
+        }
+    });
+    app.connect_activate({
+        let controller = controller.clone();
+        move |_| {
+            if skip_activate.replace(false) {
+                return;
+            }
+            if let Some(c) = controller.get() {
+                c.show_window();
+            }
+        }
+    });
+    app.connect_shutdown({
+        let controller = controller.clone();
+        move |_| {
+            if let Some(c) = controller.get() {
+                c.runtime.stop();
+            }
+        }
+    });
+    // Registering runs startup (in the first instance), so handlers come first.
+    if let Err(e) = app.register(gio::Cancellable::NONE) {
+        eprintln!("simplvoice: {e}");
+        return ExitCode::FAILURE;
+    }
+    if app.is_remote() && background {
+        return ExitCode::SUCCESS; // Already running.
+    }
+    let code = app.run_with_args(&[std::env::args().next().unwrap_or_default()]);
+    ExitCode::from(code.get() as u8)
+}
+
+fn add_actions(app: &adw::Application, controller: &Rc<Controller>) {
+    type Handler = fn(&Controller);
+    let actions: [(&str, Handler); 4] = [
+        ("toggle", Controller::toggle),
+        ("stop", Controller::stop),
+        ("cancel", Controller::cancel),
+        ("quit", |c| c.app.quit()),
+    ];
+    for (name, handler) in actions {
+        let action = gio::SimpleAction::new(name, None);
+        let weak = Rc::downgrade(controller);
+        action.connect_activate(move |_, _| {
+            if let Some(c) = weak.upgrade() {
+                handler(&c);
+            }
+        });
+        app.add_action(&action);
+    }
+}
+
+enum State {
+    Idle,
+    Recording(Recorder),
+    Transcribing,
+}
+
+#[derive(Clone, PartialEq)]
+pub enum ModelStatus {
+    Missing,
+    Loading,
+    Ready,
+    Failed(String),
+}
+
+enum DownloadEvent {
+    Progress(&'static str, f64),
+    Done(&'static str, Result<(), String>),
+}
+
+pub struct Controller {
+    app: adw::Application,
+    engine: Engine,
+    runtime: Runtime,
+    config: RefCell<Config>,
+    state: RefCell<State>,
+    model_status: RefCell<ModelStatus>,
+    downloads: RefCell<HashMap<&'static str, f64>>,
+    download_tx: async_channel::Sender<DownloadEvent>,
+    /// Set when a dictation is cancelled while it's being transcribed.
+    discard_result: Cell<bool>,
+    window: RefCell<glib::WeakRef<adw::ApplicationWindow>>,
+    listener: RefCell<Option<Box<dyn Fn()>>>,
+    errors: RefCell<Vec<String>>,
+}
+
+impl Controller {
+    fn new(app: &adw::Application) -> anyhow::Result<Rc<Self>> {
+        let (engine_tx, engine_rx) = async_channel::unbounded();
+        let (download_tx, download_rx) = async_channel::unbounded();
+        let controller = Rc::new(Self {
+            app: app.clone(),
+            engine: Engine::spawn(engine_tx),
+            runtime: Runtime::start()?,
+            config: RefCell::new(Config::load()),
+            state: RefCell::new(State::Idle),
+            model_status: RefCell::new(ModelStatus::Missing),
+            downloads: RefCell::default(),
+            download_tx,
+            discard_result: Cell::new(false),
+            window: RefCell::default(),
+            listener: RefCell::default(),
+            errors: RefCell::default(),
+        });
+        listen(&controller, engine_rx, Self::on_engine);
+        listen(&controller, download_rx, Self::on_download);
+        controller.load_selected();
+        Ok(controller)
+    }
+
+    // Window and change notifications.
+
+    pub fn show_window(self: &Rc<Self>) {
+        if let Some(window) = self.window.borrow().upgrade() {
+            window.present();
+            return;
+        }
+        let window = window::build(&self.app, self);
+        self.window.borrow().set(Some(&window));
+        window.present();
+    }
+
+    /// The open window registers here to refresh itself when anything changes.
+    pub fn set_listener(&self, listener: Option<Box<dyn Fn()>>) {
+        self.listener.replace(listener);
+    }
+
+    fn notify(&self) {
+        if let Some(listener) = self.listener.borrow().as_ref() {
+            listener();
+        }
+    }
+
+    fn report(&self, error: String) {
+        log::error!("{error}");
+        self.errors.borrow_mut().push(error);
+        self.notify();
+    }
+
+    /// Errors not shown yet; the window shows them as toasts.
+    pub fn take_errors(&self) -> Vec<String> {
+        std::mem::take(&mut self.errors.borrow_mut())
+    }
+
+    // What the window shows.
+
+    pub fn selected_model(&self) -> String {
+        self.config.borrow().model.clone()
+    }
+
+    pub fn download_progress(&self, id: &str) -> Option<f64> {
+        self.downloads.borrow().get(id).copied()
+    }
+
+    pub fn status_text(&self) -> String {
+        match &*self.state.borrow() {
+            State::Recording(_) => return "Recording".into(),
+            State::Transcribing => return "Transcribing".into(),
+            State::Idle => {}
+        }
+        match &*self.model_status.borrow() {
+            ModelStatus::Missing => "Download a model to start dictating".into(),
+            ModelStatus::Loading => "Loading the model".into(),
+            ModelStatus::Ready => "Ready".into(),
+            ModelStatus::Failed(e) => format!("Couldn't load the model: {e}"),
+        }
+    }
+
+    // Models.
+
+    fn load_selected(&self) {
+        let id = self.selected_model();
+        match models::find(&id).filter(|m| m.is_downloaded()) {
+            Some(model) => {
+                *self.model_status.borrow_mut() = ModelStatus::Loading;
+                self.engine.send(Request::Load(model.id));
+            }
+            None => {
+                *self.model_status.borrow_mut() = ModelStatus::Missing;
+                self.engine.send(Request::Unload);
+            }
+        }
+        self.notify();
+    }
+
+    pub fn select_model(&self, id: &str) {
+        if self.selected_model() == id {
+            return;
+        }
+        self.config.borrow_mut().model = id.to_string();
+        if let Err(e) = self.config.borrow().save() {
+            self.report(format!("Couldn't save settings: {e}"));
+        }
+        self.load_selected();
+    }
+
+    pub fn download(&self, id: &'static str) {
+        let Some(model) = models::find(id) else { return };
+        if self.downloads.borrow_mut().insert(id, 0.0).is_some() {
+            return; // Already downloading.
+        }
+        let tx = self.download_tx.clone();
+        std::thread::spawn(move || {
+            let result = model
+                .download(|fraction| {
+                    let _ = tx.send_blocking(DownloadEvent::Progress(id, fraction));
+                })
+                .map_err(|e| e.to_string());
+            let _ = tx.send_blocking(DownloadEvent::Done(id, result));
+        });
+        self.notify();
+    }
+
+    pub fn delete(&self, id: &str) {
+        let Some(model) = models::find(id) else { return };
+        if let Err(e) = model.delete() {
+            self.report(format!("Couldn't delete {}: {e}", model.name));
+        }
+        if self.selected_model() == id {
+            self.load_selected();
+        } else {
+            self.notify();
+        }
+    }
+
+    fn on_download(&self, event: DownloadEvent) {
+        match event {
+            DownloadEvent::Progress(id, fraction) => {
+                self.downloads.borrow_mut().insert(id, fraction);
+            }
+            DownloadEvent::Done(id, result) => {
+                self.downloads.borrow_mut().remove(id);
+                match result {
+                    Ok(()) if self.selected_model() == id => self.load_selected(),
+                    Ok(()) => {}
+                    Err(e) => self.report(format!("Download failed: {e}")),
+                }
+            }
+        }
+        self.notify();
+    }
+
+    // Dictation.
+
+    pub fn toggle(&self) {
+        let recording = matches!(*self.state.borrow(), State::Recording(_));
+        if recording {
+            self.stop();
+        } else {
+            self.start();
+        }
+    }
+
+    fn start(&self) {
+        if !matches!(*self.state.borrow(), State::Idle) {
+            return; // Still transcribing the last dictation.
+        }
+        if *self.model_status.borrow() == ModelStatus::Missing {
+            self.app.activate(); // Nothing to transcribe with: open settings.
+            return;
+        }
+        match Recorder::start(self.runtime.level_sender()) {
+            Ok(recorder) => {
+                self.discard_result.set(false);
+                *self.state.borrow_mut() = State::Recording(recorder);
+                self.runtime.set_state("recording");
+            }
+            Err(e) => {
+                self.runtime.set_outcome("error");
+                self.report(format!("Couldn't start recording: {e}"));
+            }
+        }
+        self.notify();
+    }
+
+    pub fn stop(&self) {
+        let State::Recording(recorder) = self.state.replace(State::Transcribing) else {
+            return;
+        };
+        self.engine.send(Request::Transcribe(recorder.finish()));
+        self.runtime.set_state("transcribing");
+        self.notify();
+    }
+
+    pub fn cancel(&self) {
+        match self.state.replace(State::Idle) {
+            State::Recording(recorder) => drop(recorder),
+            State::Transcribing => {
+                // The engine can't be interrupted; drop its result instead.
+                self.discard_result.set(true);
+                *self.state.borrow_mut() = State::Transcribing;
+                return;
+            }
+            State::Idle => return,
+        }
+        self.runtime.set_state("idle");
+        self.notify();
+    }
+
+    fn on_engine(&self, event: engine::Event) {
+        match event {
+            engine::Event::Loaded(result) => {
+                // Ignore a load that a newer selection has replaced.
+                let current = self.selected_model();
+                *self.model_status.borrow_mut() = match result {
+                    Ok(id) if id == current => ModelStatus::Ready,
+                    Ok(_) => return,
+                    Err(e) => ModelStatus::Failed(e),
+                };
+            }
+            engine::Event::Transcribed(result) => {
+                if !self.discard_result.replace(false) {
+                    self.deliver(result);
+                }
+                *self.state.borrow_mut() = State::Idle;
+                self.runtime.set_state("idle");
+            }
+        }
+        self.notify();
+    }
+
+    fn deliver(&self, result: Result<String, String>) {
+        let outcome = match result.map(|text| output::clean(&text)) {
+            Ok(text) if text.is_empty() => "no_speech",
+            Ok(text) => match output::copy(&text) {
+                Ok(()) => "ok",
+                Err(e) => {
+                    self.report(format!("Couldn't copy the text: {e}"));
+                    "output_failed"
+                }
+            },
+            Err(e) => {
+                self.report(format!("Couldn't transcribe: {e}"));
+                "error"
+            }
+        };
+        self.runtime.set_outcome(outcome);
+    }
+}
+
+/// Handles events from a worker thread on the main loop, for as long as the
+/// controller lives.
+fn listen<T: 'static>(controller: &Rc<Controller>, rx: async_channel::Receiver<T>, handler: fn(&Controller, T)) {
+    let weak: Weak<Controller> = Rc::downgrade(controller);
+    glib::spawn_future_local(async move {
+        while let Ok(event) = rx.recv().await {
+            match weak.upgrade() {
+                Some(c) => handler(&c, event),
+                None => break,
+            }
+        }
+    });
+}

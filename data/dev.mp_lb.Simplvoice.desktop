@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=simplvoice
+Comment=Local voice dictation: one shortcut, text on your clipboard
+Exec=simplvoice
+Icon=audio-input-microphone
+Categories=Utility;Accessibility;
+Keywords=dictation;voice;speech;transcribe;whisper;parakeet;
+StartupNotify=true
