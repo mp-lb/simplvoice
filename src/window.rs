@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use crate::app::Controller;
-use crate::{autostart, models, shortcut};
+use crate::{autostart, bubble, models, shortcut};
 
 pub fn build(app: &adw::Application, controller: &Rc<Controller>) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::builder()
@@ -30,6 +30,7 @@ pub fn build(app: &adw::Application, controller: &Rc<Controller>) -> adw::Applic
     page.add(&status.group);
     page.add(&models.group);
     page.add(&shortcut.group);
+    page.add(&bubble_group(&toasts));
     page.add(&startup_group(&toasts));
 
     let refresh = {
@@ -264,6 +265,29 @@ impl ShortcutGroup {
         window.add_controller(keys);
         Self { group }
     }
+}
+
+fn bubble_group(toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder().title("Recording bubble").build();
+    let status = bubble::status();
+    let row = adw::SwitchRow::builder()
+        .title("Show recording bubble")
+        .subtitle(status.text())
+        .active(status.is_on())
+        .sensitive(!matches!(status, bubble::Status::Unsupported))
+        .build();
+    row.connect_active_notify({
+        let toasts = toasts.clone();
+        move |row| {
+            let result = if row.is_active() { bubble::enable() } else { bubble::disable() };
+            if let Err(e) = result {
+                toasts.add_toast(adw::Toast::new(&format!("Couldn't change the recording bubble: {e}")));
+            }
+            row.set_subtitle(&bubble::status().text());
+        }
+    });
+    group.add(&row);
+    group
 }
 
 fn startup_group(toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {

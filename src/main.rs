@@ -1,5 +1,6 @@
 mod app;
 mod autostart;
+mod bubble;
 mod config;
 mod engine;
 mod models;

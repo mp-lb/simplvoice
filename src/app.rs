@@ -142,6 +142,7 @@ impl Controller {
         listen(&controller, engine_rx, Self::on_engine);
         listen(&controller, download_rx, Self::on_download);
         controller.load_selected();
+        crate::bubble::update();
         Ok(controller)
     }
 

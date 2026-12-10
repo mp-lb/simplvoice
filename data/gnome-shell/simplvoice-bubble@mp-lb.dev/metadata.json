@@ -1,0 +1,7 @@
+{
+  "uuid": "simplvoice-bubble@mp-lb.dev",
+  "name": "simplvoice bubble",
+  "description": "Shows a recording bubble with a level meter and stop button while simplvoice dictates.",
+  "shell-version": ["50", "51"],
+  "version": 1
+}

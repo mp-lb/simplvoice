@@ -10,7 +10,7 @@ Needs Rust and the build dependencies in ws-setup (`rust`, `build-tools` and `de
 scripts/install.sh
 ```
 
-Then open **simplvoice** from the app grid, download a model, pick a shortcut and close the window. simplvoice keeps running in the background.
+Then open **simplvoice** from the app grid, download a model, pick a shortcut, turn on the recording bubble and close the window. simplvoice keeps running in the background.
 
 ## Use
 
@@ -40,4 +40,5 @@ Models live in `~/.local/share/simplvoice/models/<id>/`, settings in `~/.config/
 
 - One binary. The running instance is a GApplication (`dev.mp_lb.Simplvoice`) that holds itself open with no window, so the model stays loaded. `toggle`, `stop` and `cancel` call its actions over D-Bus.
 - Speech recognition comes from [transcribe-rs](https://crates.io/crates/transcribe-rs), on a worker thread.
-- `$XDG_RUNTIME_DIR/simplvoice/` holds `state`, `outcome.json` and `audio.sock` (level frames) for a recording indicator. It's the same layout Voxtype uses, so ws-setup's GNOME bubble extension can show simplvoice too.
+- `$XDG_RUNTIME_DIR/simplvoice/` holds `state`, `outcome.json` and `audio.sock` (level frames at 100 Hz).
+- The recording bubble is a GNOME Shell extension (`data/gnome-shell/simplvoice-bubble@mp-lb.dev`) that reads those files: a level meter and stop button while recording (Escape cancels), then the result. GNOME doesn't let apps draw overlays, so it has to live in the shell. The binary embeds its files; the settings window installs and enables it (it starts at the next login), and each launch updates an installed copy, which the extension hot-reloads.
