@@ -4,11 +4,21 @@ Local voice dictation for Linux (GNOME on Wayland). Press a shortcut, speak, pre
 
 ## Install
 
-Needs Rust and the build dependencies in ws-setup (`rust`, `build-tools` and `desktop-dev-libs` layers): GTK 4, libadwaita, ALSA, Vulkan headers, glslc, cmake, clang and OpenSSL headers. Output uses `wl-copy` (wl-clipboard).
+simplvoice builds from source. You need a recent stable Rust (edition 2024) and these libraries and tools: GTK 4, libadwaita, ALSA, Vulkan headers, glslc, cmake, clang, OpenSSL headers and wl-clipboard. On Fedora:
 
 ```sh
+sudo dnf install gtk4-devel libadwaita-devel alsa-lib-devel vulkan-headers vulkan-loader-devel glslc cmake clang openssl-devel wl-clipboard
+```
+
+Then clone and install:
+
+```sh
+git clone https://github.com/mp-lb/simplvoice
+cd simplvoice
 scripts/install.sh
 ```
+
+This puts `simplvoice` in `~/.local/bin` and a launcher in the app grid. Rerun it to update.
 
 Then open **simplvoice** from the app grid, download a model, pick a shortcut, turn on the recording bubble and close the window. simplvoice keeps running in the background.
 
@@ -42,3 +52,19 @@ Models live in `~/.local/share/simplvoice/models/<id>/`, settings in `~/.config/
 - Speech recognition comes from [transcribe-rs](https://crates.io/crates/transcribe-rs), on a worker thread.
 - `$XDG_RUNTIME_DIR/simplvoice/` holds `state`, `outcome.json` and `audio.sock` (level frames at 100 Hz).
 - The recording bubble is a GNOME Shell extension (`data/gnome-shell/simplvoice-bubble@mp-lb.dev`) that reads those files: a level meter and stop button while recording (Escape cancels), then the result. GNOME doesn't let apps draw overlays, so it has to live in the shell. The binary embeds its files; the settings window installs and enables it (it starts at the next login), and each launch updates an installed copy, which the extension hot-reloads.
+
+## Contributing
+
+Issues and pull requests are welcome. simplvoice is meant to stay small: one shortcut, a local model, text on the clipboard. Before opening a pull request, run:
+
+```sh
+cargo fmt
+cargo clippy --release
+cargo test --release
+```
+
+## Licence
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.
+
+Unless you explicitly state otherwise, any contribution you intentionally submit for inclusion in simplvoice, as defined in the Apache-2.0 license, is dual licensed as above, without any additional terms or conditions.

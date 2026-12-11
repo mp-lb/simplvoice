@@ -2,8 +2,13 @@
 name = "simplvoice"
 version = "0.1.0"
 edition = "2024"
-description = "Local voice dictation for Linux: one shortcut, Whisper on the GPU, text on your clipboard."
-publish = false
+description = "Private voice dictation for Linux: one shortcut, text on your clipboard."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/mp-lb/simplvoice"
+homepage = "https://github.com/mp-lb/simplvoice"
+readme = "README.md"
+keywords = ["dictation", "speech-to-text", "whisper", "gnome", "wayland"]
+categories = ["accessibility", "multimedia::audio"]
 
 [dependencies]
 adw = { package = "libadwaita", version = "0.9", features = ["v1_6"] }
