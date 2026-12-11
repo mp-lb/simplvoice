@@ -5,7 +5,6 @@ edition = "2024"
 description = "Private voice dictation for Linux: one shortcut, text on your clipboard."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/mp-lb/simplvoice"
-homepage = "https://github.com/mp-lb/simplvoice"
 readme = "README.md"
 keywords = ["dictation", "speech-to-text", "whisper", "gnome", "wayland"]
 categories = ["accessibility", "multimedia::audio"]
