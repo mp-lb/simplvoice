@@ -37,7 +37,9 @@ pub fn build(app: &adw::Application, controller: &Rc<Controller>) -> adw::Applic
         let controller = Rc::downgrade(controller);
         let window = window.downgrade();
         move || {
-            let (Some(controller), Some(_)) = (controller.upgrade(), window.upgrade()) else { return };
+            let (Some(controller), Some(_)) = (controller.upgrade(), window.upgrade()) else {
+                return;
+            };
             status.row.set_subtitle(&controller.status_text());
             models.refresh(&controller);
             for error in controller.take_errors() {
@@ -69,8 +71,12 @@ fn status_group() -> StatusGroup {
         .title("Status")
         .description("simplvoice keeps running after you close this window.")
         .build();
-    let row = adw::ActionRow::builder().title("simplvoice is running").build();
-    row.add_prefix(&gtk::Image::from_icon_name("audio-input-microphone-symbolic"));
+    let row = adw::ActionRow::builder()
+        .title("simplvoice is running")
+        .build();
+    row.add_prefix(&gtk::Image::from_icon_name(
+        "audio-input-microphone-symbolic",
+    ));
     let quit = gtk::Button::builder()
         .label("Quit")
         .valign(gtk::Align::Center)
@@ -93,7 +99,11 @@ impl ModelsGroup {
             .title("Model")
             .description("Models run on this computer. Nothing you say leaves it.")
             .build();
-        Rc::new(Self { group, rows: RefCell::default(), controller: Rc::downgrade(controller) })
+        Rc::new(Self {
+            group,
+            rows: RefCell::default(),
+            controller: Rc::downgrade(controller),
+        })
     }
 
     fn refresh(self: &Rc<Self>, controller: &Controller) {
@@ -105,7 +115,11 @@ impl ModelsGroup {
         for model in models::CATALOG {
             let row = adw::ActionRow::builder()
                 .title(model.name)
-                .subtitle(format!("{} {}", model.summary, models::format_size(model.size())))
+                .subtitle(format!(
+                    "{} {}",
+                    model.summary,
+                    models::format_size(model.size())
+                ))
                 .build();
             let downloaded = model.is_downloaded();
 
@@ -154,7 +168,10 @@ impl ModelsGroup {
                 });
                 row.add_suffix(&delete);
             } else {
-                let download = gtk::Button::builder().label("Download").valign(gtk::Align::Center).build();
+                let download = gtk::Button::builder()
+                    .label("Download")
+                    .valign(gtk::Align::Center)
+                    .build();
                 let weak = self.controller.clone();
                 download.connect_clicked(move |_| {
                     if let Some(c) = weak.upgrade() {
@@ -186,8 +203,13 @@ impl ShortcutGroup {
             return Self { group };
         }
 
-        let row = adw::ActionRow::builder().title("Start and stop dictation").build();
-        let change = gtk::Button::builder().label("Change").valign(gtk::Align::Center).build();
+        let row = adw::ActionRow::builder()
+            .title("Start and stop dictation")
+            .build();
+        let change = gtk::Button::builder()
+            .label("Change")
+            .valign(gtk::Align::Center)
+            .build();
         let clear = gtk::Button::builder()
             .icon_name("edit-clear-symbolic")
             .valign(gtk::Align::Center)
@@ -203,16 +225,29 @@ impl ShortcutGroup {
 
         let capturing = Rc::new(Cell::new(false));
         let show = Rc::new({
-            let (row, clear, warning, capturing) = (row.clone(), clear.clone(), warning.clone(), capturing.clone());
+            let (row, clear, warning, capturing) = (
+                row.clone(),
+                clear.clone(),
+                warning.clone(),
+                capturing.clone(),
+            );
             move || {
                 let current = shortcut::get();
                 if capturing.get() {
                     row.set_subtitle("Press the keys you want to use. Escape cancels.");
                 } else {
-                    row.set_subtitle(&current.as_deref().map(shortcut::label).unwrap_or_else(|| "Not set".into()));
+                    row.set_subtitle(
+                        &current
+                            .as_deref()
+                            .map(shortcut::label)
+                            .unwrap_or_else(|| "Not set".into()),
+                    );
                 }
                 clear.set_visible(current.is_some());
-                let conflicts = current.as_deref().map(shortcut::conflicts).unwrap_or_default();
+                let conflicts = current
+                    .as_deref()
+                    .map(shortcut::conflicts)
+                    .unwrap_or_default();
                 warning.set_visible(!conflicts.is_empty());
                 warning.set_title(&format!("Also used by {}", conflicts.join(", ")));
             }
@@ -230,7 +265,9 @@ impl ShortcutGroup {
             let (show, toasts) = (show.clone(), toasts.clone());
             move |_| {
                 if let Err(e) = shortcut::clear() {
-                    toasts.add_toast(adw::Toast::new(&format!("Couldn't remove the shortcut: {e}")));
+                    toasts.add_toast(adw::Toast::new(&format!(
+                        "Couldn't remove the shortcut: {e}"
+                    )));
                 }
                 show();
             }
@@ -268,7 +305,9 @@ impl ShortcutGroup {
 }
 
 fn bubble_group(toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::builder().title("Recording bubble").build();
+    let group = adw::PreferencesGroup::builder()
+        .title("Recording bubble")
+        .build();
     let status = bubble::status();
     let row = adw::SwitchRow::builder()
         .title("Show recording bubble")
@@ -279,9 +318,15 @@ fn bubble_group(toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
     row.connect_active_notify({
         let toasts = toasts.clone();
         move |row| {
-            let result = if row.is_active() { bubble::enable() } else { bubble::disable() };
+            let result = if row.is_active() {
+                bubble::enable()
+            } else {
+                bubble::disable()
+            };
             if let Err(e) = result {
-                toasts.add_toast(adw::Toast::new(&format!("Couldn't change the recording bubble: {e}")));
+                toasts.add_toast(adw::Toast::new(&format!(
+                    "Couldn't change the recording bubble: {e}"
+                )));
             }
             row.set_subtitle(&bubble::status().text());
         }
@@ -301,7 +346,9 @@ fn startup_group(toasts: &adw::ToastOverlay) -> adw::PreferencesGroup {
         let toasts = toasts.clone();
         move |row| {
             if let Err(e) = autostart::set(row.is_active()) {
-                toasts.add_toast(adw::Toast::new(&format!("Couldn't change start at login: {e}")));
+                toasts.add_toast(adw::Toast::new(&format!(
+                    "Couldn't change start at login: {e}"
+                )));
             }
         }
     });

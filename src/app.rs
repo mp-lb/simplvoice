@@ -13,7 +13,7 @@ use crate::config::Config;
 use crate::engine::{self, Engine, Request};
 use crate::recorder::Recorder;
 use crate::runtime::Runtime;
-use crate::{models, output, window, APP_ID};
+use crate::{APP_ID, models, output, window};
 
 pub fn run(background: bool) -> ExitCode {
     let app = adw::Application::builder().application_id(APP_ID).build();
@@ -233,7 +233,9 @@ impl Controller {
     }
 
     pub fn download(&self, id: &'static str) {
-        let Some(model) = models::find(id) else { return };
+        let Some(model) = models::find(id) else {
+            return;
+        };
         if self.downloads.borrow_mut().insert(id, 0.0).is_some() {
             return; // Already downloading.
         }
@@ -250,7 +252,9 @@ impl Controller {
     }
 
     pub fn delete(&self, id: &str) {
-        let Some(model) = models::find(id) else { return };
+        let Some(model) = models::find(id) else {
+            return;
+        };
         if let Err(e) = model.delete() {
             self.report(format!("Couldn't delete {}: {e}", model.name));
         }
@@ -378,7 +382,11 @@ impl Controller {
 
 /// Handles events from a worker thread on the main loop, for as long as the
 /// controller lives.
-fn listen<T: 'static>(controller: &Rc<Controller>, rx: async_channel::Receiver<T>, handler: fn(&Controller, T)) {
+fn listen<T: 'static>(
+    controller: &Rc<Controller>,
+    rx: async_channel::Receiver<T>,
+    handler: fn(&Controller, T),
+) {
     let weak: Weak<Controller> = Rc::downgrade(controller);
     glib::spawn_future_local(async move {
         while let Ok(event) = rx.recv().await {

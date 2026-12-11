@@ -21,7 +21,10 @@ fn entry(path: &str) -> gio::Settings {
 }
 
 fn paths(list: &gio::Settings) -> Vec<String> {
-    list.strv("custom-keybindings").iter().map(|s| s.to_string()).collect()
+    list.strv("custom-keybindings")
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
 }
 
 /// Whether this desktop supports GNOME custom shortcuts at all.
@@ -49,7 +52,10 @@ pub fn set(accelerator: &str) -> anyhow::Result<()> {
     let mut all = paths(&list);
     if !all.iter().any(|p| p == PATH) {
         all.push(PATH.to_string());
-        list.set_strv("custom-keybindings", all.iter().map(String::as_str).collect::<Vec<_>>())?;
+        list.set_strv(
+            "custom-keybindings",
+            all.iter().map(String::as_str).collect::<Vec<_>>(),
+        )?;
     }
     gio::Settings::sync();
     Ok(())
@@ -62,20 +68,27 @@ pub fn clear() -> anyhow::Result<()> {
         settings.reset(key);
     }
     let rest: Vec<String> = paths(&list).into_iter().filter(|p| p != PATH).collect();
-    list.set_strv("custom-keybindings", rest.iter().map(String::as_str).collect::<Vec<_>>())?;
+    list.set_strv(
+        "custom-keybindings",
+        rest.iter().map(String::as_str).collect::<Vec<_>>(),
+    )?;
     gio::Settings::sync();
     Ok(())
 }
 
 /// Names of other custom shortcuts bound to the same keys.
 pub fn conflicts(accelerator: &str) -> Vec<String> {
-    let Some(list) = list() else { return Vec::new() };
+    let Some(list) = list() else {
+        return Vec::new();
+    };
     let wanted = gtk::accelerator_parse(accelerator);
     paths(&list)
         .iter()
         .filter(|p| *p != PATH)
         .map(|p| entry(p))
-        .filter(|s| wanted.is_some() && gtk::accelerator_parse(s.string("binding").as_str()) == wanted)
+        .filter(|s| {
+            wanted.is_some() && gtk::accelerator_parse(s.string("binding").as_str()) == wanted
+        })
         .map(|s| s.string("name").to_string())
         .collect()
 }

@@ -74,7 +74,9 @@ fn load(id: &'static str) -> Result<Box<dyn SpeechModel>, String> {
     let started = std::time::Instant::now();
     let path = model.load_path();
     let loaded: Box<dyn SpeechModel> = match model.engine {
-        Kind::Parakeet => Box::new(ParakeetModel::load(&path, &Quantization::Int8).map_err(|e| e.to_string())?),
+        Kind::Parakeet => {
+            Box::new(ParakeetModel::load(&path, &Quantization::Int8).map_err(|e| e.to_string())?)
+        }
         Kind::Whisper => Box::new(WhisperEngine::load(&path).map_err(|e| e.to_string())?),
     };
     log::info!("loaded {id} in {:?}", started.elapsed());

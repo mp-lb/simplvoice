@@ -12,12 +12,22 @@ const SHELL_SCHEMA: &str = "org.gnome.shell";
 
 macro_rules! file {
     ($name:literal) => {
-        ($name, include_str!(concat!("../data/gnome-shell/simplvoice-bubble@mp-lb.dev/", $name)))
+        (
+            $name,
+            include_str!(concat!(
+                "../data/gnome-shell/simplvoice-bubble@mp-lb.dev/",
+                $name
+            )),
+        )
     };
 }
 
-const FILES: &[(&str, &str)] =
-    &[file!("metadata.json"), file!("extension.js"), file!("bubble.js"), file!("bubble.css")];
+const FILES: &[(&str, &str)] = &[
+    file!("metadata.json"),
+    file!("extension.js"),
+    file!("bubble.js"),
+    file!("bubble.css"),
+];
 
 pub enum Status {
     /// Not GNOME Shell.
@@ -31,7 +41,10 @@ pub enum Status {
 
 impl Status {
     pub fn is_on(&self) -> bool {
-        matches!(self, Status::NeedsLogin | Status::Running | Status::Failed(_))
+        matches!(
+            self,
+            Status::NeedsLogin | Status::Running | Status::Failed(_)
+        )
     }
 
     pub fn text(&self) -> String {
@@ -46,7 +59,10 @@ impl Status {
 }
 
 fn dir() -> PathBuf {
-    glib::user_data_dir().join("gnome-shell").join("extensions").join(UUID)
+    glib::user_data_dir()
+        .join("gnome-shell")
+        .join("extensions")
+        .join(UUID)
 }
 
 fn shell_settings() -> Option<gio::Settings> {
@@ -55,44 +71,78 @@ fn shell_settings() -> Option<gio::Settings> {
 }
 
 fn enabled_in(settings: &gio::Settings) -> bool {
-    settings.strv("enabled-extensions").iter().any(|s| s == UUID)
+    settings
+        .strv("enabled-extensions")
+        .iter()
+        .any(|s| s == UUID)
 }
 
 pub fn status() -> Status {
-    let Some(settings) = shell_settings() else { return Status::Unsupported };
+    let Some(settings) = shell_settings() else {
+        return Status::Unsupported;
+    };
     if !enabled_in(&settings) || !dir().is_dir() {
         return Status::Off;
     }
-    let Some(info) = shell_info() else { return Status::NeedsLogin };
+    let Some(info) = shell_info() else {
+        return Status::NeedsLogin;
+    };
     // GNOME Shell's ExtensionState: 1 is active, 3 an error, 4 out of date.
     match info.lookup::<f64>("state").ok().flatten() {
         Some(1.0) => Status::Running,
-        Some(3.0) => Status::Failed(info.lookup::<String>("error").ok().flatten().unwrap_or_default()),
+        Some(3.0) => Status::Failed(
+            info.lookup::<String>("error")
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+        ),
         Some(4.0) => Status::Failed("it doesn't support this version of GNOME".into()),
         _ => Status::NeedsLogin,
     }
 }
 
 pub fn enable() -> anyhow::Result<()> {
-    let settings = shell_settings().ok_or_else(|| anyhow::anyhow!("GNOME Shell isn't available"))?;
+    let settings =
+        shell_settings().ok_or_else(|| anyhow::anyhow!("GNOME Shell isn't available"))?;
     write_files()?;
-    let mut enabled: Vec<String> = settings.strv("enabled-extensions").iter().map(|s| s.to_string()).collect();
+    let mut enabled: Vec<String> = settings
+        .strv("enabled-extensions")
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     if !enabled.iter().any(|s| s == UUID) {
         enabled.push(UUID.into());
-        settings.set_strv("enabled-extensions", enabled.iter().map(String::as_str).collect::<Vec<_>>())?;
+        settings.set_strv(
+            "enabled-extensions",
+            enabled.iter().map(String::as_str).collect::<Vec<_>>(),
+        )?;
     }
-    let disabled: Vec<String> =
-        settings.strv("disabled-extensions").iter().map(|s| s.to_string()).filter(|s| s != UUID).collect();
-    settings.set_strv("disabled-extensions", disabled.iter().map(String::as_str).collect::<Vec<_>>())?;
+    let disabled: Vec<String> = settings
+        .strv("disabled-extensions")
+        .iter()
+        .map(|s| s.to_string())
+        .filter(|s| s != UUID)
+        .collect();
+    settings.set_strv(
+        "disabled-extensions",
+        disabled.iter().map(String::as_str).collect::<Vec<_>>(),
+    )?;
     gio::Settings::sync();
     Ok(())
 }
 
 pub fn disable() -> anyhow::Result<()> {
     if let Some(settings) = shell_settings() {
-        let enabled: Vec<String> =
-            settings.strv("enabled-extensions").iter().map(|s| s.to_string()).filter(|s| s != UUID).collect();
-        settings.set_strv("enabled-extensions", enabled.iter().map(String::as_str).collect::<Vec<_>>())?;
+        let enabled: Vec<String> = settings
+            .strv("enabled-extensions")
+            .iter()
+            .map(|s| s.to_string())
+            .filter(|s| s != UUID)
+            .collect();
+        settings.set_strv(
+            "enabled-extensions",
+            enabled.iter().map(String::as_str).collect::<Vec<_>>(),
+        )?;
         gio::Settings::sync();
     }
     if dir().is_dir() {

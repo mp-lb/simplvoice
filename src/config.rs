@@ -13,12 +13,16 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { model: crate::models::DEFAULT_MODEL.to_string() }
+        Self {
+            model: crate::models::DEFAULT_MODEL.to_string(),
+        }
     }
 }
 
 fn path() -> PathBuf {
-    gtk::glib::user_config_dir().join("simplvoice").join("config.toml")
+    gtk::glib::user_config_dir()
+        .join("simplvoice")
+        .join("config.toml")
 }
 
 impl Config {

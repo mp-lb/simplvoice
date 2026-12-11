@@ -27,7 +27,10 @@ Usage:
 ";
 
 fn main() -> ExitCode {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,simplvoice=info")).init();
+    env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("warn,simplvoice=info"),
+    )
+    .init();
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         None => app::run(false),

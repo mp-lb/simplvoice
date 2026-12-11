@@ -24,12 +24,14 @@ impl Runtime {
         let listener = UnixListener::bind(&socket)?;
         let clients = Arc::new(Mutex::new(Vec::new()));
         let accepted = clients.clone();
-        std::thread::Builder::new().name("level-socket".into()).spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let _ = stream.set_nonblocking(true);
-                accepted.lock().unwrap().push(stream);
-            }
-        })?;
+        std::thread::Builder::new()
+            .name("level-socket".into())
+            .spawn(move || {
+                for stream in listener.incoming().flatten() {
+                    let _ = stream.set_nonblocking(true);
+                    accepted.lock().unwrap().push(stream);
+                }
+            })?;
         let runtime = Self { dir, clients };
         runtime.set_state("idle");
         Ok(runtime)
@@ -45,7 +47,10 @@ impl Runtime {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis())
             .unwrap_or(0);
-        self.write("outcome.json", &serde_json::json!({ "outcome": outcome, "at_ms": at_ms }).to_string());
+        self.write(
+            "outcome.json",
+            &serde_json::json!({ "outcome": outcome, "at_ms": at_ms }).to_string(),
+        );
     }
 
     /// A callback for the recorder that sends each level to every client.
@@ -54,7 +59,10 @@ impl Runtime {
         Box::new(move |peak_db| {
             let mut frame = [0u8; 16];
             frame[12..].copy_from_slice(&peak_db.to_le_bytes());
-            clients.lock().unwrap().retain_mut(|c| c.write_all(&frame).is_ok());
+            clients
+                .lock()
+                .unwrap()
+                .retain_mut(|c| c.write_all(&frame).is_ok());
         })
     }
 
@@ -68,7 +76,9 @@ impl Runtime {
     fn write(&self, name: &str, contents: &str) {
         // Write then rename, so readers never see a half-written file.
         let tmp = self.dir.join(format!(".{name}.tmp"));
-        if let Err(e) = std::fs::write(&tmp, contents).and_then(|_| std::fs::rename(&tmp, self.dir.join(name))) {
+        if let Err(e) =
+            std::fs::write(&tmp, contents).and_then(|_| std::fs::rename(&tmp, self.dir.join(name)))
+        {
             log::warn!("writing {name}: {e}");
         }
     }

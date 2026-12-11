@@ -4,7 +4,9 @@
 use std::path::PathBuf;
 
 fn path() -> PathBuf {
-    gtk::glib::user_config_dir().join("autostart").join(format!("{}.desktop", crate::APP_ID))
+    gtk::glib::user_config_dir()
+        .join("autostart")
+        .join(format!("{}.desktop", crate::APP_ID))
 }
 
 pub fn enabled() -> bool {

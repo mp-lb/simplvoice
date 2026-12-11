@@ -19,7 +19,11 @@ pub fn clean(text: &str) -> String {
     let is_marker = |s: &str| {
         (s.starts_with('[') && s.ends_with(']')) || (s.starts_with('(') && s.ends_with(')'))
     };
-    if is_marker(text) { String::new() } else { text.to_string() }
+    if is_marker(text) {
+        String::new()
+    } else {
+        text.to_string()
+    }
 }
 
 #[cfg(test)]

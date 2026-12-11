@@ -26,7 +26,14 @@ impl Recorder {
         let rate = config.sample_rate();
         let channels = config.channels() as usize;
         let samples = Arc::new(Mutex::new(Vec::with_capacity(rate as usize * 60)));
-        let sink = Sink { samples: samples.clone(), channels, chunk: (rate / 100) as usize, peak: 0.0, count: 0, on_level };
+        let sink = Sink {
+            samples: samples.clone(),
+            channels,
+            chunk: (rate / 100) as usize,
+            peak: 0.0,
+            count: 0,
+            on_level,
+        };
         let stream = match config.sample_format() {
             SampleFormat::F32 => build::<f32>(&device, config.into(), sink)?,
             SampleFormat::I16 => build::<i16>(&device, config.into(), sink)?,
@@ -35,7 +42,11 @@ impl Recorder {
             other => anyhow::bail!("Unsupported sample format {other}"),
         };
         stream.play()?;
-        Ok(Self { stream, samples, rate })
+        Ok(Self {
+            stream,
+            samples,
+            rate,
+        })
     }
 
     /// Stops recording and returns the audio as 16 kHz mono.
@@ -62,7 +73,8 @@ impl Sink {
     {
         let mut out = self.samples.lock().unwrap();
         for frame in data.chunks(self.channels) {
-            let mono = frame.iter().map(|s| f32::from_sample(*s)).sum::<f32>() / self.channels as f32;
+            let mono =
+                frame.iter().map(|s| f32::from_sample(*s)).sum::<f32>() / self.channels as f32;
             out.push(mono);
             self.peak = self.peak.max(mono.abs());
             self.count += 1;
@@ -75,7 +87,11 @@ impl Sink {
     }
 }
 
-fn build<T>(device: &cpal::Device, config: cpal::StreamConfig, mut sink: Sink) -> anyhow::Result<cpal::Stream>
+fn build<T>(
+    device: &cpal::Device,
+    config: cpal::StreamConfig,
+    mut sink: Sink,
+) -> anyhow::Result<cpal::Stream>
 where
     T: SizedSample,
     f32: FromSample<T>,

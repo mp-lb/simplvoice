@@ -34,7 +34,12 @@ fn try_send(action: &str) -> anyhow::Result<()> {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
-    let params = (action, Vec::<Variant>::new(), HashMap::<String, Variant>::new()).to_variant();
+    let params = (
+        action,
+        Vec::<Variant>::new(),
+        HashMap::<String, Variant>::new(),
+    )
+        .to_variant();
     bus.call_sync(
         Some(APP_ID),
         &object_path(),

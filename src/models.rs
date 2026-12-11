@@ -33,7 +33,9 @@ impl Model {
     }
 
     pub fn is_downloaded(&self) -> bool {
-        self.files.iter().all(|(name, _)| self.dir().join(name).is_file())
+        self.files
+            .iter()
+            .all(|(name, _)| self.dir().join(name).is_file())
     }
 
     /// The path the engine loads: the folder for Parakeet, the file for Whisper.
@@ -145,5 +147,9 @@ pub fn find(id: &str) -> Option<&'static Model> {
 
 pub fn format_size(bytes: u64) -> String {
     let mb = bytes as f64 / 1_000_000.0;
-    if mb >= 1000.0 { format!("{:.1} GB", mb / 1000.0) } else { format!("{mb:.0} MB") }
+    if mb >= 1000.0 {
+        format!("{:.1} GB", mb / 1000.0)
+    } else {
+        format!("{mb:.0} MB")
+    }
 }
