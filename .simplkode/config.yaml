@@ -1,0 +1,8 @@
+slug: simplvoice
+type: github
+remote: mp-lb/simplvoice
+emoji: 🎙️
+description: "Private voice dictation for Linux: one shortcut, text on your clipboard."
+tags:
+  - mp-lb
+  - nonstandard
