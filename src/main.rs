@@ -3,6 +3,7 @@ mod autostart;
 mod bubble;
 mod config;
 mod engine;
+mod history;
 mod models;
 mod output;
 mod recorder;
@@ -19,8 +20,8 @@ const USAGE: &str = "\
 simplvoice: local voice dictation
 
 Usage:
-  simplvoice                 open settings (starts simplvoice if needed)
-  simplvoice --background    start without opening settings
+  simplvoice                 open the window (starts simplvoice if needed)
+  simplvoice --background    start without opening the window
   simplvoice toggle          start recording, or stop and transcribe
   simplvoice stop            stop recording and transcribe
   simplvoice cancel          stop without transcribing

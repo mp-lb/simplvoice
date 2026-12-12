@@ -1,6 +1,6 @@
 //! The running app: a GApplication that stays alive in the background (so
-//! the model stays loaded), owns the dictation state machine and shows the
-//! settings window on demand.
+//! the model stays loaded), owns the dictation state machine and history,
+//! and shows the window on demand.
 
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -11,6 +11,7 @@ use std::rc::{Rc, Weak};
 
 use crate::config::Config;
 use crate::engine::{self, Engine, Request};
+use crate::history::{self, Entry};
 use crate::recorder::Recorder;
 use crate::runtime::Runtime;
 use crate::{APP_ID, models, output, window};
@@ -110,6 +111,11 @@ pub struct Controller {
     engine: Engine,
     runtime: Runtime,
     config: RefCell<Config>,
+    /// Past dictations, oldest first.
+    history: RefCell<Vec<Entry>>,
+    /// Bumped whenever `history` changes, so the window rebuilds its list
+    /// only then.
+    history_rev: Cell<u64>,
     state: RefCell<State>,
     model_status: RefCell<ModelStatus>,
     downloads: RefCell<HashMap<&'static str, f64>>,
@@ -130,6 +136,8 @@ impl Controller {
             engine: Engine::spawn(engine_tx),
             runtime: Runtime::start()?,
             config: RefCell::new(Config::load()),
+            history: RefCell::new(history::load()),
+            history_rev: Cell::new(0),
             state: RefCell::new(State::Idle),
             model_status: RefCell::new(ModelStatus::Missing),
             downloads: RefCell::default(),
@@ -190,6 +198,10 @@ impl Controller {
         self.downloads.borrow().get(id).copied()
     }
 
+    pub fn has_model(&self) -> bool {
+        *self.model_status.borrow() != ModelStatus::Missing
+    }
+
     pub fn status_text(&self) -> String {
         match &*self.state.borrow() {
             State::Recording(_) => return "Recording".into(),
@@ -226,10 +238,72 @@ impl Controller {
             return;
         }
         self.config.borrow_mut().model = id.to_string();
+        self.save_config();
+        self.load_selected();
+    }
+
+    fn save_config(&self) {
         if let Err(e) = self.config.borrow().save() {
             self.report(format!("Couldn't save settings: {e}"));
         }
-        self.load_selected();
+    }
+
+    // History.
+
+    pub fn history_enabled(&self) -> bool {
+        self.config.borrow().history
+    }
+
+    pub fn set_history_enabled(&self, enabled: bool) {
+        if self.history_enabled() == enabled {
+            return;
+        }
+        self.config.borrow_mut().history = enabled;
+        self.save_config();
+        self.history_changed();
+    }
+
+    /// Past dictations, oldest first.
+    pub fn history(&self) -> Vec<Entry> {
+        self.history.borrow().clone()
+    }
+
+    pub fn history_rev(&self) -> u64 {
+        self.history_rev.get()
+    }
+
+    pub fn delete_history_entry(&self, at_ms: i64) {
+        self.history.borrow_mut().retain(|e| e.at_ms != at_ms);
+        self.save_history();
+    }
+
+    pub fn clear_history(&self) {
+        self.history.borrow_mut().clear();
+        self.save_history();
+    }
+
+    fn save_history(&self) {
+        if let Err(e) = history::save(&self.history.borrow()) {
+            self.report(format!("Couldn't save history: {e}"));
+        }
+        self.history_changed();
+    }
+
+    fn remember(&self, text: &str) {
+        if !self.history_enabled() {
+            return;
+        }
+        let entry = Entry::new(text.to_string());
+        if let Err(e) = history::append(&entry) {
+            self.report(format!("Couldn't save history: {e}"));
+        }
+        self.history.borrow_mut().push(entry);
+        self.history_changed();
+    }
+
+    fn history_changed(&self) {
+        self.history_rev.set(self.history_rev.get() + 1);
+        self.notify();
     }
 
     pub fn download(&self, id: &'static str) {
@@ -298,7 +372,7 @@ impl Controller {
             return; // Still transcribing the last dictation.
         }
         if *self.model_status.borrow() == ModelStatus::Missing {
-            self.app.activate(); // Nothing to transcribe with: open settings.
+            self.app.activate(); // Nothing to transcribe with: open the window.
             return;
         }
         match Recorder::start(self.runtime.level_sender()) {
@@ -364,13 +438,16 @@ impl Controller {
     fn deliver(&self, result: Result<String, String>) {
         let outcome = match result.map(|text| output::clean(&text)) {
             Ok(text) if text.is_empty() => "no_speech",
-            Ok(text) => match output::copy(&text) {
-                Ok(()) => "ok",
-                Err(e) => {
-                    self.report(format!("Couldn't copy the text: {e}"));
-                    "output_failed"
+            Ok(text) => {
+                self.remember(&text);
+                match output::copy(&text) {
+                    Ok(()) => "ok",
+                    Err(e) => {
+                        self.report(format!("Couldn't copy the text: {e}"));
+                        "output_failed"
+                    }
                 }
-            },
+            }
             Err(e) => {
                 self.report(format!("Couldn't transcribe: {e}"));
                 "error"

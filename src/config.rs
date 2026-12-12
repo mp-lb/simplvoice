@@ -9,12 +9,15 @@ use std::path::PathBuf;
 pub struct Config {
     /// Id of the model in [`crate::models::CATALOG`] used for dictation.
     pub model: String,
+    /// Whether to keep past dictations, see [`crate::history`].
+    pub history: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
             model: crate::models::DEFAULT_MODEL.to_string(),
+            history: true,
         }
     }
 }
