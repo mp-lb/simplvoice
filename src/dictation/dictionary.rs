@@ -1,6 +1,6 @@
 //! Words the model gets wrong, kept in ~/.config/simplvoice/dictionary.json.
-//! Whisper gets them as hints while it listens (see [`hints`]), and every
-//! dictation has them applied before it reaches the clipboard. The file
+//! Every dictation has them applied before it reaches the clipboard, and
+//! cloud models get them as hints (see [`hints`]). The file
 //! is also the import and export format, a JSON array of entries:
 //!
 //! - `{"word": "ArcNet"}`: always spelled like this, whatever its case.
@@ -132,8 +132,8 @@ pub fn merge(mut entries: Vec<Entry>, new: impl IntoIterator<Item = Entry>) -> V
     entries
 }
 
-/// The words to expect, as a prompt for Whisper: each word and replacement
-/// target once, in a sentence it reads as something said before. Snippets
+/// The words to expect, as hints for a cloud model: each word and
+/// replacement target once. Snippets
 /// aren't words to recognise, so they're left out. `None` if there are none.
 pub fn hints(entries: &[Entry]) -> Option<String> {
     let mut seen = std::collections::HashSet::new();

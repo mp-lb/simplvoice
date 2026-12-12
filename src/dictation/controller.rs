@@ -698,17 +698,19 @@ impl State {
         if job.is_some() {
             self.changed.history = true;
         }
-        let hints = dictionary::hints(&self.dictionary);
         match self.transcriber() {
-            Some(transcriber) => self.background(
-                move || {
-                    transcriber
-                        .transcribe(&samples, hints.as_deref())
-                        .map_err(|e| e.to_string())
-                },
-                State::transcribed,
-            ),
-            None => self.engine.send(Request::Transcribe { samples, hints }),
+            Some(transcriber) => {
+                let hints = dictionary::hints(&self.dictionary);
+                self.background(
+                    move || {
+                        transcriber
+                            .transcribe(&samples, hints.as_deref())
+                            .map_err(|e| e.to_string())
+                    },
+                    State::transcribed,
+                )
+            }
+            None => self.engine.send(Request::Transcribe(samples)),
         }
         self.runtime.set_state("transcribing");
         self.notify();
