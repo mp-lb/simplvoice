@@ -93,7 +93,7 @@ impl Model {
 }
 
 pub fn models_dir() -> PathBuf {
-    gtk::glib::user_data_dir().join("simplvoice").join("models")
+    super::paths::data().join("models")
 }
 
 pub const DEFAULT_MODEL: &str = "parakeet-tdt-0.6b-v3";
@@ -143,13 +143,4 @@ pub const CATALOG: &[Model] = &[
 
 pub fn find(id: &str) -> Option<&'static Model> {
     CATALOG.iter().find(|m| m.id == id)
-}
-
-pub fn format_size(bytes: u64) -> String {
-    let mb = bytes as f64 / 1_000_000.0;
-    if mb >= 1000.0 {
-        format!("{:.1} GB", mb / 1000.0)
-    } else {
-        format!("{mb:.0} MB")
-    }
 }

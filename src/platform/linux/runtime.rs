@@ -17,7 +17,7 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn start() -> anyhow::Result<Self> {
-        let dir = gtk::glib::user_runtime_dir().join("simplvoice");
+        let dir = super::runtime_dir();
         std::fs::create_dir_all(&dir)?;
         let socket = dir.join("audio.sock");
         let _ = std::fs::remove_file(&socket);
@@ -54,7 +54,7 @@ impl Runtime {
     }
 
     /// A callback for the recorder that sends each level to every client.
-    pub fn level_sender(&self) -> crate::recorder::LevelFn {
+    pub fn level_sender(&self) -> crate::dictation::recorder::LevelFn {
         let clients = self.clients.clone();
         Box::new(move |peak_db| {
             let mut frame = [0u8; 16];

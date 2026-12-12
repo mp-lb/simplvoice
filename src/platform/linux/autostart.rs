@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 
 fn path() -> PathBuf {
-    gtk::glib::user_config_dir()
+    dirs::config_dir()
+        .unwrap_or_default()
         .join("autostart")
         .join(format!("{}.desktop", crate::APP_ID))
 }
