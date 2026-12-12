@@ -1,6 +1,7 @@
 # MAP Lab repo manifest. Edit this file; .simplkode/config.yaml is derived from it.
 slug: simplvoice
 name: simplvoice
+product: simplvoice
 type: github
 remote: mp-lb/simplvoice
 emoji: 🎙️
