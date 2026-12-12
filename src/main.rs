@@ -1,6 +1,7 @@
 mod app;
 mod autostart;
 mod bubble;
+mod cloud;
 mod config;
 mod dictionary;
 mod engine;
@@ -10,6 +11,7 @@ mod output;
 mod recorder;
 mod remote;
 mod runtime;
+mod secrets;
 mod shortcut;
 mod window;
 

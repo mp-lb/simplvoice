@@ -148,6 +148,26 @@ pub fn hints(entries: &[Entry]) -> Option<String> {
     (!terms.is_empty()).then(|| format!("Glossary: {}.", terms.join(", ")))
 }
 
+/// The dictionary as lines for an LLM's prompt: each word, with what the
+/// model writes instead if it gets it wrong. `None` if it's empty.
+pub fn glossary(entries: &[Entry]) -> Option<String> {
+    let lines: Vec<String> = entries
+        .iter()
+        .map(|e| match e {
+            Entry::Word { word } => format!("- {word}"),
+            Entry::Replacement {
+                from,
+                to,
+                snippet: false,
+            } => format!("- {to} (may be transcribed as \"{from}\")"),
+            Entry::Replacement { from, to, .. } => {
+                format!("- When the speaker says \"{from}\", write: {to}")
+            }
+        })
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
 /// Replaces every whole-word match of an entry's `from`, ignoring case.
 /// Longer phrases win over shorter ones that start at the same place. A
 /// capitalised match keeps its capital unless the entry is a snippet.

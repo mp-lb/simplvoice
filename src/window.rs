@@ -1,6 +1,7 @@
 //! The window: a History tab with past dictations, a Dictionary tab with
 //! words to replace, and a Settings tab to check it's running, pick a model
-//! and shortcut, and start at login.
+//! (local or cloud), set up cleanup and cloud keys, a shortcut, and start at
+//! login.
 //! Closing it leaves simplvoice running in the background.
 
 use adw::prelude::*;
@@ -11,7 +12,7 @@ use std::rc::{Rc, Weak};
 use crate::app::Controller;
 use crate::dictionary;
 use crate::history::Entry;
-use crate::{autostart, bubble, models, shortcut};
+use crate::{autostart, bubble, cloud, models, shortcut};
 
 pub fn build(app: &adw::Application, controller: &Rc<Controller>) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::builder()
@@ -61,10 +62,14 @@ pub fn build(app: &adw::Application, controller: &Rc<Controller>) -> adw::Applic
     );
     let status = status_group();
     let models = ModelsGroup::new(controller);
+    let cleanup = CleanupGroup::new(&window, controller);
+    let cloud = CloudGroup::new(controller);
     let shortcut = ShortcutGroup::new(&window, &toasts);
     let history_switch = history_group(controller);
     page.add(&status.group);
     page.add(&models.group);
+    page.add(&cleanup.group);
+    page.add(&cloud.group);
     page.add(&shortcut.group);
     page.add(&history_switch.group);
     page.add(&bubble_group(&toasts));
@@ -89,6 +94,8 @@ pub fn build(app: &adw::Application, controller: &Rc<Controller>) -> adw::Applic
             };
             status.row.set_subtitle(&controller.status_text());
             models.refresh(&controller);
+            cleanup.refresh(&controller);
+            cloud.refresh(&controller);
             history.refresh(&controller);
             dictionary.refresh(&controller);
             history_switch.row.set_active(controller.history_enabled());
@@ -697,36 +704,15 @@ impl ModelsGroup {
         let selected = controller.selected_model();
         let mut radio_group: Option<gtk::CheckButton> = None;
         for model in models::CATALOG {
-            let row = adw::ActionRow::builder()
-                .title(model.name)
-                .subtitle(format!(
-                    "{} {}",
-                    model.summary,
-                    models::format_size(model.size())
-                ))
-                .build();
             let downloaded = model.is_downloaded();
-
-            let radio = gtk::CheckButton::builder()
-                .valign(gtk::Align::Center)
-                .active(model.id == selected)
-                .sensitive(downloaded)
-                .tooltip_text("Use this model")
-                .build();
-            radio.set_group(radio_group.as_ref());
-            radio_group.get_or_insert_with(|| radio.clone());
-            let weak = self.controller.clone();
-            radio.connect_toggled(move |radio| {
-                if radio.is_active()
-                    && let Some(c) = weak.upgrade()
-                {
-                    c.select_model(model.id);
-                }
-            });
-            row.add_prefix(&radio);
-            if downloaded {
-                row.set_activatable_widget(Some(&radio));
-            }
+            let row = self.row(
+                model.id,
+                model.name,
+                &format!("{} {}", model.summary, models::format_size(model.size())),
+                downloaded,
+                &selected,
+                &mut radio_group,
+            );
 
             if let Some(fraction) = controller.download_progress(model.id) {
                 let bar = gtk::ProgressBar::builder()
@@ -767,7 +753,323 @@ impl ModelsGroup {
             self.group.add(&row);
             self.rows.borrow_mut().push(row);
         }
+
+        let config = controller.config();
+        let set_up = "Set it up under Cloud services below.";
+        let openrouter = controller.has_key(cloud::OPENROUTER);
+        let endpoint = &config.endpoint;
+        let endpoint_ready = !endpoint.url.trim().is_empty() && !endpoint.model.trim().is_empty();
+        let host = endpoint
+            .url
+            .split("://")
+            .last()
+            .and_then(|rest| rest.split('/').next())
+            .unwrap_or_default();
+        let cloud_rows = [
+            (
+                cloud::OPENROUTER,
+                "OpenRouter",
+                if openrouter {
+                    format!(
+                        "{}. Sends your audio to OpenRouter.",
+                        config.openrouter.transcription_model
+                    )
+                } else {
+                    format!("An audio model like Gemini, with your dictionary as hints. {set_up}")
+                },
+                openrouter,
+            ),
+            (
+                cloud::ENDPOINT,
+                "Speech-to-text API",
+                if endpoint_ready {
+                    format!("{} at {host}. Sends your audio there.", endpoint.model)
+                } else {
+                    format!("Any OpenAI-compatible API, such as Groq. {set_up}")
+                },
+                endpoint_ready,
+            ),
+        ];
+        for (id, title, subtitle, ready) in cloud_rows {
+            let row = self.row(id, title, &subtitle, ready, &selected, &mut radio_group);
+            row.add_prefix(&gtk::Image::from_icon_name("network-server-symbolic"));
+            self.group.add(&row);
+            self.rows.borrow_mut().push(row);
+        }
     }
+
+    /// A row with a radio button to pick `id`, usable when `ready`.
+    fn row(
+        &self,
+        id: &'static str,
+        title: &str,
+        subtitle: &str,
+        ready: bool,
+        selected: &str,
+        radio_group: &mut Option<gtk::CheckButton>,
+    ) -> adw::ActionRow {
+        let row = adw::ActionRow::builder()
+            .title(title)
+            .subtitle(subtitle)
+            .build();
+        let radio = gtk::CheckButton::builder()
+            .valign(gtk::Align::Center)
+            .active(id == selected)
+            .sensitive(ready)
+            .tooltip_text("Use this model")
+            .build();
+        radio.set_group(radio_group.as_ref());
+        radio_group.get_or_insert_with(|| radio.clone());
+        let weak = self.controller.clone();
+        radio.connect_toggled(move |radio| {
+            if radio.is_active()
+                && let Some(c) = weak.upgrade()
+            {
+                c.select_model(id);
+            }
+        });
+        row.add_prefix(&radio);
+        if ready {
+            row.set_activatable_widget(Some(&radio));
+        }
+        row
+    }
+}
+
+/// Cleaning up each dictation with an LLM on OpenRouter.
+struct CleanupGroup {
+    group: adw::PreferencesGroup,
+    switch: adw::SwitchRow,
+}
+
+impl CleanupGroup {
+    fn new(window: &adw::ApplicationWindow, controller: &Rc<Controller>) -> Self {
+        let group = adw::PreferencesGroup::builder()
+            .title("Cleanup")
+            .description(
+                "An LLM on OpenRouter fixes what the model got wrong, using your \
+                 dictionary. It sends the text to OpenRouter and adds a second or so.",
+            )
+            .build();
+        let config = controller.config();
+        let switch = adw::SwitchRow::builder()
+            .title("Clean up with an LLM")
+            .active(config.cleanup.enabled)
+            .build();
+        switch.connect_active_notify({
+            let weak = Rc::downgrade(controller);
+            move |row| {
+                if let Some(c) = weak.upgrade()
+                    && c.config().cleanup.enabled != row.is_active()
+                {
+                    c.update_config(|config| config.cleanup.enabled = row.is_active());
+                }
+            }
+        });
+        let model = adw::EntryRow::builder()
+            .title("Model")
+            .text(&config.openrouter.cleanup_model)
+            .show_apply_button(true)
+            .build();
+        model.connect_apply({
+            let weak = Rc::downgrade(controller);
+            move |row| {
+                if let Some(c) = weak.upgrade() {
+                    let model = row.text().trim().to_string();
+                    c.update_config(|config| config.openrouter.cleanup_model = model);
+                }
+            }
+        });
+        let instructions = adw::ActionRow::builder()
+            .title("Instructions")
+            .subtitle("What the model is told to do with your text")
+            .build();
+        let edit = gtk::Button::builder()
+            .label("Edit")
+            .valign(gtk::Align::Center)
+            .build();
+        edit.connect_clicked({
+            let (weak, window) = (Rc::downgrade(controller), window.downgrade());
+            move |_| {
+                if let Some(c) = weak.upgrade() {
+                    edit_instructions(&c, window.upgrade().as_ref());
+                }
+            }
+        });
+        instructions.add_suffix(&edit);
+        group.add(&switch);
+        group.add(&model);
+        group.add(&instructions);
+        Self { group, switch }
+    }
+
+    fn refresh(&self, controller: &Controller) {
+        let has_key = controller.has_key(cloud::OPENROUTER);
+        self.switch.set_sensitive(has_key);
+        self.switch.set_active(controller.config().cleanup.enabled);
+        self.switch.set_subtitle(if has_key {
+            ""
+        } else {
+            "Add an OpenRouter API key under Cloud services below."
+        });
+    }
+}
+
+fn edit_instructions(controller: &Rc<Controller>, window: Option<&adw::ApplicationWindow>) {
+    let text = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .top_margin(12)
+        .bottom_margin(12)
+        .left_margin(12)
+        .right_margin(12)
+        .build();
+    text.buffer()
+        .set_text(&controller.config().cleanup.instructions);
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&text)
+        .min_content_height(240)
+        .css_classes(["card"])
+        .build();
+    let dialog = adw::AlertDialog::builder()
+        .heading("Cleanup instructions")
+        .body("Your dictionary and the text are added after these.")
+        .extra_child(&scroll)
+        .close_response("cancel")
+        .default_response("save")
+        .build();
+    dialog.add_responses(&[("cancel", "Cancel"), ("reset", "Reset"), ("save", "Save")]);
+    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+    let weak = Rc::downgrade(controller);
+    dialog.connect_response(None, move |_, response| {
+        let Some(c) = weak.upgrade() else {
+            return;
+        };
+        let buffer = text.buffer();
+        let instructions = match response {
+            "save" => buffer
+                .text(&buffer.start_iter(), &buffer.end_iter(), false)
+                .to_string(),
+            "reset" => cloud::DEFAULT_INSTRUCTIONS.to_string(),
+            _ => return,
+        };
+        c.update_config(|config| config.cleanup.instructions = instructions);
+    });
+    dialog.present(window);
+}
+
+/// API keys and models for the cloud services.
+struct CloudGroup {
+    group: adw::PreferencesGroup,
+    openrouter: adw::ExpanderRow,
+    endpoint: adw::ExpanderRow,
+}
+
+impl CloudGroup {
+    fn new(controller: &Rc<Controller>) -> Self {
+        let group = adw::PreferencesGroup::builder()
+            .title("Cloud services")
+            .description(
+                "Optional, with your own API keys, which are kept in GNOME Keyring. \
+                 Only what you choose to use is sent.",
+            )
+            .build();
+        let config = controller.config();
+
+        let openrouter = adw::ExpanderRow::builder().title("OpenRouter").build();
+        openrouter.add_row(&key_row(
+            controller,
+            cloud::OPENROUTER,
+            "OpenRouter API key",
+        ));
+        openrouter.add_row(&setting_row(
+            controller,
+            "Transcription model",
+            &config.openrouter.transcription_model,
+            |config, value| config.openrouter.transcription_model = value,
+        ));
+
+        let endpoint = adw::ExpanderRow::builder()
+            .title("Speech-to-text API")
+            .build();
+        endpoint.add_row(&setting_row(
+            controller,
+            "Base URL",
+            &config.endpoint.url,
+            |config, value| config.endpoint.url = value,
+        ));
+        endpoint.add_row(&key_row(
+            controller,
+            cloud::ENDPOINT,
+            "Speech-to-text API key",
+        ));
+        endpoint.add_row(&setting_row(
+            controller,
+            "Model",
+            &config.endpoint.model,
+            |config, value| config.endpoint.model = value,
+        ));
+
+        group.add(&openrouter);
+        group.add(&endpoint);
+        Self {
+            group,
+            openrouter,
+            endpoint,
+        }
+    }
+
+    fn refresh(&self, controller: &Controller) {
+        let state = |name| {
+            if controller.has_key(name) {
+                "Key added"
+            } else {
+                "No key"
+            }
+        };
+        self.openrouter.set_subtitle(state(cloud::OPENROUTER));
+        self.endpoint.set_subtitle(&format!(
+            "OpenAI-compatible, such as Groq or a local server. {}",
+            state(cloud::ENDPOINT)
+        ));
+    }
+}
+
+/// A password row that stores an API key in the keyring when applied.
+fn key_row(controller: &Rc<Controller>, name: &'static str, label: &str) -> adw::PasswordEntryRow {
+    let row = adw::PasswordEntryRow::builder()
+        .title("API key")
+        .text(controller.key(name))
+        .show_apply_button(true)
+        .build();
+    let (weak, label) = (Rc::downgrade(controller), label.to_string());
+    row.connect_apply(move |row| {
+        if let Some(c) = weak.upgrade() {
+            c.set_key(name, &row.text(), &label);
+        }
+    });
+    row
+}
+
+/// A text row that saves a setting when applied.
+fn setting_row(
+    controller: &Rc<Controller>,
+    title: &str,
+    value: &str,
+    set: fn(&mut crate::config::Config, String),
+) -> adw::EntryRow {
+    let row = adw::EntryRow::builder()
+        .title(title)
+        .text(value)
+        .show_apply_button(true)
+        .build();
+    let weak = Rc::downgrade(controller);
+    row.connect_apply(move |row| {
+        if let Some(c) = weak.upgrade() {
+            let value = row.text().trim().to_string();
+            c.update_config(|config| set(config, value));
+        }
+    });
+    row
 }
 
 struct ShortcutGroup {

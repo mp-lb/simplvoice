@@ -13,6 +13,7 @@ categories = ["accessibility", "multimedia::audio"]
 adw = { package = "libadwaita", version = "0.9", features = ["v1_6"] }
 anyhow = "1"
 async-channel = "2"
+base64 = "0.23.1"
 cpal = "0.18"
 env_logger = "0.11"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }

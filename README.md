@@ -1,13 +1,13 @@
 # simplvoice
 
-Local voice dictation for Linux (GNOME on Wayland). Press a shortcut, speak, press it again, and the text is on your clipboard. Speech never leaves your computer.
+Voice dictation for Linux (GNOME on Wayland). Press a shortcut, speak, press it again, and the text is on your clipboard. It runs locally by default; you can also use cloud models with your own API keys.
 
 ## Install
 
-simplvoice builds from source. You need a recent stable Rust (edition 2024) and these libraries and tools: GTK 4, libadwaita, ALSA, Vulkan headers, glslc, cmake, clang, OpenSSL headers and wl-clipboard. On Fedora:
+simplvoice builds from source. You need a recent stable Rust (edition 2024) and these libraries and tools: GTK 4, libadwaita, ALSA, Vulkan headers, glslc, cmake, clang, OpenSSL headers, wl-clipboard and secret-tool (libsecret, for cloud API keys). On Fedora:
 
 ```sh
-sudo dnf install gtk4-devel libadwaita-devel alsa-lib-devel vulkan-headers vulkan-loader-devel glslc cmake clang openssl-devel wl-clipboard
+sudo dnf install gtk4-devel libadwaita-devel alsa-lib-devel vulkan-headers vulkan-loader-devel glslc cmake clang openssl-devel wl-clipboard libsecret
 ```
 
 Then clone and install:
@@ -48,7 +48,15 @@ The shortcut is a GNOME custom shortcut that runs `simplvoice toggle`. `toggle` 
 
 Parakeet runs on ONNX Runtime, whose GPU path needs CUDA (the proprietary NVIDIA driver). On the CPU it's as fast as Whisper small on the GPU, so it doesn't need one. Whisper runs on whisper.cpp's Vulkan backend, which works with Mesa's NVK driver.
 
-Models live in `~/.local/share/simplvoice/models/<id>/`, settings in `~/.config/simplvoice/config.toml`, the dictionary in `~/.config/simplvoice/dictionary.json`, history in `~/.local/share/simplvoice/history.jsonl`.
+Models live in `~/.local/share/simplvoice/models/<id>/`, settings in `~/.config/simplvoice/config.toml` (API keys in GNOME Keyring), the dictionary in `~/.config/simplvoice/dictionary.json`, history in `~/.local/share/simplvoice/history.jsonl`.
+
+## Cloud models and cleanup
+
+Everything runs locally unless you choose otherwise. Under **Settings → Cloud services** you can add your own API keys (kept in GNOME Keyring) and then:
+
+- **Transcribe with OpenRouter**: an audio model such as Gemini (`google/gemini-3.8-flash` by default) hears your recording along with your dictionary as hints. Your audio goes to OpenRouter.
+- **Transcribe with a speech-to-text API**: any OpenAI-compatible `/audio/transcriptions` endpoint, such as Groq (`whisper-large-v3-turbo`, the default) or a server on your own network. The key is optional. Your audio goes to that API.
+- **Clean up with an LLM**: after transcription, local or cloud, an LLM on OpenRouter (`anthropic/claude-haiku-5.5` by default) fixes misheard words using your dictionary and your own editable instructions. Your text goes to OpenRouter. If cleanup fails, you get the text as transcribed.
 
 ## How it works
 

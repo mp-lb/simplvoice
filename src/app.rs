@@ -1,6 +1,7 @@
 //! The running app: a GApplication that stays alive in the background (so
 //! the model stays loaded), owns the dictation state machine and history,
-//! and shows the window on demand.
+//! and shows the window on demand. A dictation goes: record, transcribe
+//! (locally or in the cloud), clean up (optional), then the clipboard.
 
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -9,13 +10,14 @@ use std::collections::HashMap;
 use std::process::ExitCode;
 use std::rc::{Rc, Weak};
 
+use crate::cloud;
 use crate::config::Config;
 use crate::dictionary;
 use crate::engine::{self, Engine, Request};
 use crate::history::{self, Entry};
 use crate::recorder::Recorder;
 use crate::runtime::Runtime;
-use crate::{APP_ID, models, output, window};
+use crate::{APP_ID, models, output, secrets, window};
 
 pub fn run(background: bool) -> ExitCode {
     let app = adw::Application::builder().application_id(APP_ID).build();
@@ -105,6 +107,16 @@ pub enum ModelStatus {
     Failed(String),
 }
 
+/// Results of the cloud steps of a dictation, from worker threads.
+enum CloudEvent {
+    Transcribed(Result<String, String>),
+    CleanedUp {
+        /// The text before cleanup, used if cleanup fails.
+        raw: String,
+        result: Result<String, String>,
+    },
+}
+
 enum DownloadEvent {
     Progress(&'static str, f64),
     Done(&'static str, Result<(), String>),
@@ -128,6 +140,10 @@ pub struct Controller {
     model_status: RefCell<ModelStatus>,
     downloads: RefCell<HashMap<&'static str, f64>>,
     download_tx: async_channel::Sender<DownloadEvent>,
+    cloud_tx: async_channel::Sender<CloudEvent>,
+    /// API keys from the keyring, by [`cloud::OPENROUTER`] or
+    /// [`cloud::ENDPOINT`].
+    keys: RefCell<HashMap<&'static str, String>>,
     /// Set when a dictation is cancelled while it's being transcribed.
     discard_result: Cell<bool>,
     window: RefCell<glib::WeakRef<adw::ApplicationWindow>>,
@@ -139,6 +155,11 @@ impl Controller {
     fn new(app: &adw::Application) -> anyhow::Result<Rc<Self>> {
         let (engine_tx, engine_rx) = async_channel::unbounded();
         let (download_tx, download_rx) = async_channel::unbounded();
+        let (cloud_tx, cloud_rx) = async_channel::unbounded();
+        let keys = [cloud::OPENROUTER, cloud::ENDPOINT]
+            .into_iter()
+            .filter_map(|name| Some((name, secrets::get(name)?)))
+            .collect();
         let controller = Rc::new(Self {
             app: app.clone(),
             engine: Engine::spawn(engine_tx),
@@ -152,6 +173,8 @@ impl Controller {
             model_status: RefCell::new(ModelStatus::Missing),
             downloads: RefCell::default(),
             download_tx,
+            cloud_tx,
+            keys: RefCell::new(keys),
             discard_result: Cell::new(false),
             window: RefCell::default(),
             listener: RefCell::default(),
@@ -159,6 +182,7 @@ impl Controller {
         });
         listen(&controller, engine_rx, Self::on_engine);
         listen(&controller, download_rx, Self::on_download);
+        listen(&controller, cloud_rx, Self::on_cloud);
         controller.load_selected();
         crate::bubble::update();
         Ok(controller)
@@ -219,7 +243,11 @@ impl Controller {
             State::Idle => {}
         }
         match &*self.model_status.borrow() {
-            ModelStatus::Missing => "Download a model to start dictating".into(),
+            ModelStatus::Missing => match self.selected_model().as_str() {
+                cloud::OPENROUTER => "Add an OpenRouter API key to start dictating".into(),
+                cloud::ENDPOINT => "Set up the speech-to-text API to start dictating".into(),
+                _ => "Download a model to start dictating".into(),
+            },
             ModelStatus::Loading => "Loading the model".into(),
             ModelStatus::Ready => "Ready".into(),
             ModelStatus::Failed(e) => format!("Couldn't load the model: {e}"),
@@ -230,6 +258,17 @@ impl Controller {
 
     fn load_selected(&self) {
         let id = self.selected_model();
+        if id == cloud::OPENROUTER || id == cloud::ENDPOINT {
+            // Nothing to load, so free the memory of a local model.
+            self.engine.send(Request::Unload);
+            *self.model_status.borrow_mut() = if self.transcriber().is_some() {
+                ModelStatus::Ready
+            } else {
+                ModelStatus::Missing
+            };
+            self.notify();
+            return;
+        }
         match models::find(&id).filter(|m| m.is_downloaded()) {
             Some(model) => {
                 *self.model_status.borrow_mut() = ModelStatus::Loading;
@@ -250,6 +289,75 @@ impl Controller {
         self.config.borrow_mut().model = id.to_string();
         self.save_config();
         self.load_selected();
+    }
+
+    pub fn config(&self) -> Config {
+        self.config.borrow().clone()
+    }
+
+    /// Changes settings other than the model and history, such as the cloud
+    /// options.
+    pub fn update_config(&self, change: impl FnOnce(&mut Config)) {
+        change(&mut self.config.borrow_mut());
+        self.save_config();
+        self.load_selected();
+    }
+
+    // Cloud.
+
+    pub fn has_key(&self, name: &str) -> bool {
+        self.keys.borrow().contains_key(name)
+    }
+
+    pub fn key(&self, name: &str) -> String {
+        self.keys.borrow().get(name).cloned().unwrap_or_default()
+    }
+
+    /// Stores an API key in the keyring, or removes it when empty.
+    pub fn set_key(&self, name: &'static str, key: &str, label: &str) {
+        match secrets::set(name, key, label) {
+            Ok(()) if key.trim().is_empty() => {
+                self.keys.borrow_mut().remove(name);
+            }
+            Ok(()) => {
+                self.keys.borrow_mut().insert(name, key.trim().to_string());
+            }
+            Err(e) => self.report(format!("Couldn't save the key: {e}")),
+        }
+        self.load_selected();
+    }
+
+    /// The cloud transcription to use, if one is selected and set up.
+    fn transcriber(&self) -> Option<cloud::Transcriber> {
+        let config = self.config.borrow();
+        let non_empty = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_string());
+        match config.model.as_str() {
+            cloud::OPENROUTER => Some(cloud::Transcriber::OpenRouter {
+                key: self.keys.borrow().get(cloud::OPENROUTER)?.clone(),
+                model: non_empty(&config.openrouter.transcription_model)?,
+            }),
+            cloud::ENDPOINT => Some(cloud::Transcriber::Endpoint {
+                url: non_empty(&config.endpoint.url)?,
+                key: self.keys.borrow().get(cloud::ENDPOINT).cloned(),
+                model: non_empty(&config.endpoint.model)?,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The cleanup to run, if it's on and set up.
+    fn cleanup(&self) -> Option<cloud::Cleanup> {
+        let config = self.config.borrow();
+        let model = config.openrouter.cleanup_model.trim();
+        if !config.cleanup.enabled || model.is_empty() {
+            return None;
+        }
+        Some(cloud::Cleanup {
+            key: self.keys.borrow().get(cloud::OPENROUTER)?.clone(),
+            model: model.to_string(),
+            instructions: config.cleanup.instructions.clone(),
+            glossary: dictionary::glossary(&self.dictionary.borrow()),
+        })
     }
 
     fn save_config(&self) {
@@ -452,10 +560,20 @@ impl Controller {
         let State::Recording(recorder) = self.state.replace(State::Transcribing) else {
             return;
         };
-        self.engine.send(Request::Transcribe {
-            samples: recorder.finish(),
-            hints: dictionary::hints(&self.dictionary.borrow()),
-        });
+        let samples = recorder.finish();
+        let hints = dictionary::hints(&self.dictionary.borrow());
+        match self.transcriber() {
+            Some(transcriber) => {
+                let tx = self.cloud_tx.clone();
+                std::thread::spawn(move || {
+                    let result = transcriber
+                        .transcribe(&samples, hints.as_deref())
+                        .map_err(|e| e.to_string());
+                    let _ = tx.send_blocking(CloudEvent::Transcribed(result));
+                });
+            }
+            None => self.engine.send(Request::Transcribe { samples, hints }),
+        }
         self.runtime.set_state("transcribing");
         self.notify();
     }
@@ -464,7 +582,7 @@ impl Controller {
         match self.state.replace(State::Idle) {
             State::Recording(recorder) => drop(recorder),
             State::Transcribing => {
-                // The engine can't be interrupted; drop its result instead.
+                // Transcribing can't be interrupted; drop its result instead.
                 self.discard_result.set(true);
                 *self.state.borrow_mut() = State::Transcribing;
                 return;
@@ -486,15 +604,56 @@ impl Controller {
                     Err(e) => ModelStatus::Failed(e),
                 };
             }
-            engine::Event::Transcribed(result) => {
-                if !self.discard_result.replace(false) {
-                    self.deliver(result);
+            engine::Event::Transcribed(result) => self.transcribed(result),
+        }
+        self.notify();
+    }
+
+    fn on_cloud(&self, event: CloudEvent) {
+        match event {
+            CloudEvent::Transcribed(result) => self.transcribed(result),
+            CloudEvent::CleanedUp { raw, result } => {
+                if !self.discard_result.get() {
+                    match result {
+                        Ok(text) => self.deliver(Ok(text)),
+                        Err(e) => {
+                            self.report(format!(
+                                "Couldn't clean up the text, so it's copied as transcribed: {e}"
+                            ));
+                            self.deliver(Ok(raw));
+                        }
+                    }
                 }
-                *self.state.borrow_mut() = State::Idle;
-                self.runtime.set_state("idle");
+                self.finish();
             }
         }
         self.notify();
+    }
+
+    /// Hands the transcript to cleanup if it's on, or delivers it.
+    fn transcribed(&self, result: Result<String, String>) {
+        if self.discard_result.get() {
+            return self.finish();
+        }
+        if let Ok(text) = &result {
+            let raw = output::clean(text);
+            if let (false, Some(cleanup)) = (raw.is_empty(), self.cleanup()) {
+                let tx = self.cloud_tx.clone();
+                std::thread::spawn(move || {
+                    let result = cleanup.run(&raw).map_err(|e| e.to_string());
+                    let _ = tx.send_blocking(CloudEvent::CleanedUp { raw, result });
+                });
+                return; // Still transcribing until cleanup is done.
+            }
+        }
+        self.deliver(result);
+        self.finish();
+    }
+
+    fn finish(&self) {
+        self.discard_result.set(false);
+        *self.state.borrow_mut() = State::Idle;
+        self.runtime.set_state("idle");
     }
 
     fn deliver(&self, result: Result<String, String>) {

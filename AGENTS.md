@@ -1,11 +1,11 @@
 # simplvoice
 
-Local voice dictation for GNOME on Wayland, in Rust (GTK 4 + libadwaita, transcribe-rs). `README.md` describes the app, its install and how it works.
+Voice dictation for GNOME on Wayland, local by default with optional cloud models, in Rust (GTK 4 + libadwaita, transcribe-rs). `README.md` describes the app, its install and how it works.
 
 ## Product boundaries
 
-- Keep it simple: one window with three tabs. History (the default) lists past dictations to copy again; Dictionary replaces words the model gets wrong, with JSON import and export; Settings checks it's running, gets a model, sets the shortcut, turns history and the bubble on or off, and starts at login. No onboarding wizard, no tray icon (GNOME has none).
-- Speech stays on the computer. No cloud transcription.
+- Keep it simple: one window with three tabs. History (the default) lists past dictations to copy again; Dictionary holds words the model gets wrong (hints and replacements), with JSON import and export; Settings checks it's running, picks a local or cloud model, sets up cleanup and API keys, sets the shortcut, turns history and the bubble on or off, and starts at login. No onboarding wizard, no tray icon (GNOME has none).
+- A power-user tool: use any model, local or cloud. Local is the default and needs no account. Cloud transcription and LLM cleanup use the user's own API keys (in GNOME Keyring, never the config file), and nothing leaves the computer unless the user picks a cloud option.
 - The shortcut is a GNOME custom shortcut running `simplvoice toggle`. Wayland doesn't let apps grab keys.
 
 ## Development
