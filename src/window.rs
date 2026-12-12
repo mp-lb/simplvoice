@@ -1,5 +1,6 @@
-//! The window: a History tab with past dictations, and a Settings tab to
-//! check it's running, pick a model and shortcut, and start at login.
+//! The window: a History tab with past dictations, a Dictionary tab with
+//! words to replace, and a Settings tab to check it's running, pick a model
+//! and shortcut, and start at login.
 //! Closing it leaves simplvoice running in the background.
 
 use adw::prelude::*;
@@ -8,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use crate::app::Controller;
+use crate::dictionary;
 use crate::history::Entry;
 use crate::{autostart, bubble, models, shortcut};
 
@@ -40,6 +42,14 @@ pub fn build(app: &adw::Application, controller: &Rc<Controller>) -> adw::Applic
         Some("history"),
         "History",
         "document-open-recent-symbolic",
+    );
+
+    let dictionary = DictionaryPage::new(&window, controller, &toasts);
+    stack.add_titled_with_icon(
+        &dictionary.page,
+        Some("dictionary"),
+        "Dictionary",
+        "accessories-dictionary-symbolic",
     );
 
     let page = adw::PreferencesPage::new();
@@ -80,6 +90,7 @@ pub fn build(app: &adw::Application, controller: &Rc<Controller>) -> adw::Applic
             status.row.set_subtitle(&controller.status_text());
             models.refresh(&controller);
             history.refresh(&controller);
+            dictionary.refresh(&controller);
             history_switch.row.set_active(controller.history_enabled());
             for error in controller.take_errors() {
                 toasts.add_toast(adw::Toast::new(&error));
@@ -348,6 +359,268 @@ fn twelve_hour_clock() -> bool {
     gio::SettingsSchemaSource::default()
         .and_then(|source| source.lookup(SCHEMA, true))
         .is_some_and(|_| gio::Settings::new(SCHEMA).string("clock-format") == "12h")
+}
+
+/// Words and phrases to replace in each dictation, with JSON import and
+/// export.
+struct DictionaryPage {
+    page: adw::PreferencesPage,
+    group: adw::PreferencesGroup,
+    rows: RefCell<Vec<adw::ActionRow>>,
+    /// The controller's dictionary revision the list was built from.
+    rev: Cell<Option<u64>>,
+    window: glib::WeakRef<adw::ApplicationWindow>,
+    toasts: adw::ToastOverlay,
+    controller: Weak<Controller>,
+}
+
+impl DictionaryPage {
+    fn new(
+        window: &adw::ApplicationWindow,
+        controller: &Rc<Controller>,
+        toasts: &adw::ToastOverlay,
+    ) -> Rc<Self> {
+        let group = adw::PreferencesGroup::builder()
+            .title("Dictionary")
+            .description(
+                "Words the model gets wrong, and how to write them. simplvoice replaces \
+                 them in everything you dictate. Matches whole words and ignores case.",
+            )
+            .build();
+        let menu = gio::Menu::new();
+        menu.append(Some("Import…"), Some("dictionary.import"));
+        menu.append(Some("Export…"), Some("dictionary.export"));
+        let more = gtk::MenuButton::builder()
+            .icon_name("view-more-symbolic")
+            .tooltip_text("Import and export")
+            .menu_model(&menu)
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        let add = gtk::Button::builder()
+            .icon_name("list-add-symbolic")
+            .tooltip_text("Add word")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        let suffix = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        suffix.append(&more);
+        suffix.append(&add);
+        group.set_header_suffix(Some(&suffix));
+        let page = adw::PreferencesPage::new();
+        page.add(&group);
+
+        let this = Rc::new(Self {
+            page,
+            group,
+            rows: RefCell::default(),
+            rev: Cell::new(None),
+            window: window.downgrade(),
+            toasts: toasts.clone(),
+            controller: Rc::downgrade(controller),
+        });
+        add.connect_clicked({
+            let this = Rc::downgrade(&this);
+            move |_| {
+                if let Some(this) = this.upgrade() {
+                    this.edit(None);
+                }
+            }
+        });
+        let actions = gio::SimpleActionGroup::new();
+        type Handler = fn(&Rc<DictionaryPage>);
+        let handlers: [(&str, Handler); 2] = [("import", Self::import), ("export", Self::export)];
+        for (name, handler) in handlers {
+            let action = gio::SimpleAction::new(name, None);
+            let this = Rc::downgrade(&this);
+            action.connect_activate(move |_, _| {
+                if let Some(this) = this.upgrade() {
+                    handler(&this);
+                }
+            });
+            actions.add_action(&action);
+        }
+        window.insert_action_group("dictionary", Some(&actions));
+        this
+    }
+
+    fn refresh(self: &Rc<Self>, controller: &Controller) {
+        let rev = controller.dictionary_rev();
+        if self.rev.replace(Some(rev)) == Some(rev) {
+            return;
+        }
+        for row in self.rows.borrow_mut().drain(..) {
+            self.group.remove(&row);
+        }
+        let entries = controller.dictionary();
+        if entries.is_empty() {
+            let row = adw::ActionRow::builder()
+                .title("No words yet")
+                .subtitle("Add one with the + button, or import a dictionary.")
+                .css_classes(["dim-label"])
+                .build();
+            self.group.add(&row);
+            self.rows.borrow_mut().push(row);
+        }
+        for entry in entries {
+            let row = self.row(entry);
+            self.group.add(&row);
+            self.rows.borrow_mut().push(row);
+        }
+    }
+
+    fn row(self: &Rc<Self>, entry: dictionary::Entry) -> adw::ActionRow {
+        let row = adw::ActionRow::builder()
+            .title(&entry.to)
+            .subtitle(format!("Replaces “{}”", entry.from))
+            .use_markup(false)
+            .activatable(true)
+            .build();
+        let delete = gtk::Button::builder()
+            .icon_name("user-trash-symbolic")
+            .valign(gtk::Align::Center)
+            .tooltip_text("Delete")
+            .css_classes(["flat"])
+            .build();
+        delete.connect_clicked({
+            let (weak, from) = (self.controller.clone(), entry.from.clone());
+            move |_| {
+                if let Some(c) = weak.upgrade() {
+                    c.delete_dictionary_entry(&from);
+                }
+            }
+        });
+        row.add_suffix(&delete);
+        row.connect_activated({
+            let this = Rc::downgrade(self);
+            move |_| {
+                if let Some(this) = this.upgrade() {
+                    this.edit(Some(&entry));
+                }
+            }
+        });
+        row
+    }
+
+    /// Opens a dialog to add an entry, or change `existing`.
+    fn edit(&self, existing: Option<&dictionary::Entry>) {
+        let from = adw::EntryRow::builder()
+            .title("Heard as")
+            .text(existing.map_or("", |e| e.from.as_str()))
+            .build();
+        let to = adw::EntryRow::builder()
+            .title("Write as")
+            .text(existing.map_or("", |e| e.to.as_str()))
+            .build();
+        let fields = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["boxed-list"])
+            .build();
+        fields.append(&from);
+        fields.append(&to);
+
+        let dialog = adw::AlertDialog::builder()
+            .heading(if existing.is_some() {
+                "Edit word"
+            } else {
+                "Add word"
+            })
+            .body("What the model writes, and what to write instead.")
+            .extra_child(&fields)
+            .close_response("cancel")
+            .default_response("save")
+            .build();
+        dialog.add_responses(&[("cancel", "Cancel"), ("save", "Save")]);
+        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+        let valid = {
+            let (from, to, dialog) = (from.clone(), to.clone(), dialog.downgrade());
+            move || {
+                if let Some(dialog) = dialog.upgrade() {
+                    let ok = dictionary::Entry::new(&from.text(), &to.text()).is_some();
+                    dialog.set_response_enabled("save", ok);
+                }
+            }
+        };
+        valid();
+        for field in [&from, &to] {
+            let valid = valid.clone();
+            field.connect_changed(move |_| valid());
+        }
+        dialog.connect_response(Some("save"), {
+            let weak = self.controller.clone();
+            let replacing = existing.map(|e| e.from.clone());
+            move |_, _| {
+                if let (Some(c), Some(entry)) = (
+                    weak.upgrade(),
+                    dictionary::Entry::new(&from.text(), &to.text()),
+                ) {
+                    c.save_dictionary_entry(replacing.as_deref(), entry);
+                }
+            }
+        });
+        dialog.present(self.window.upgrade().as_ref());
+    }
+
+    fn import(self: &Rc<Self>) {
+        let dialog = json_file_dialog("Import dictionary");
+        let this = Rc::downgrade(self);
+        dialog.open(
+            self.window.upgrade().as_ref(),
+            gio::Cancellable::NONE,
+            move |file| {
+                let (Some(this), Ok(file)) = (this.upgrade(), file) else {
+                    return; // Closed, or cancelled.
+                };
+                let (Some(c), Some(path)) = (this.controller.upgrade(), file.path()) else {
+                    return;
+                };
+                let message = match c.import_dictionary(&path) {
+                    Ok(1) => "Imported 1 word".to_string(),
+                    Ok(n) => format!("Imported {n} words"),
+                    Err(e) => format!("Couldn't import the dictionary: {e}"),
+                };
+                this.toasts.add_toast(adw::Toast::new(&message));
+            },
+        );
+    }
+
+    fn export(self: &Rc<Self>) {
+        let dialog = json_file_dialog("Export dictionary");
+        dialog.set_initial_name(Some("simplvoice-dictionary.json"));
+        let this = Rc::downgrade(self);
+        dialog.save(
+            self.window.upgrade().as_ref(),
+            gio::Cancellable::NONE,
+            move |file| {
+                let (Some(this), Ok(file)) = (this.upgrade(), file) else {
+                    return;
+                };
+                let (Some(c), Some(path)) = (this.controller.upgrade(), file.path()) else {
+                    return;
+                };
+                let message = match c.export_dictionary(&path) {
+                    Ok(()) => "Exported the dictionary".to_string(),
+                    Err(e) => format!("Couldn't export the dictionary: {e}"),
+                };
+                this.toasts.add_toast(adw::Toast::new(&message));
+            },
+        );
+    }
+}
+
+fn json_file_dialog(title: &str) -> gtk::FileDialog {
+    let filter = gtk::FileFilter::new();
+    filter.set_name(Some("JSON"));
+    filter.add_mime_type("application/json");
+    filter.add_suffix("json");
+    let filters = gio::ListStore::new::<gtk::FileFilter>();
+    filters.append(&filter);
+    gtk::FileDialog::builder()
+        .title(title)
+        .modal(true)
+        .filters(&filters)
+        .default_filter(&filter)
+        .build()
 }
 
 struct StatusGroup {

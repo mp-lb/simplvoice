@@ -2,6 +2,7 @@ mod app;
 mod autostart;
 mod bubble;
 mod config;
+mod dictionary;
 mod engine;
 mod history;
 mod models;

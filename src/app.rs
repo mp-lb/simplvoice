@@ -10,6 +10,7 @@ use std::process::ExitCode;
 use std::rc::{Rc, Weak};
 
 use crate::config::Config;
+use crate::dictionary;
 use crate::engine::{self, Engine, Request};
 use crate::history::{self, Entry};
 use crate::recorder::Recorder;
@@ -119,6 +120,10 @@ pub struct Controller {
     /// Bumped whenever `history` changes, so the window rebuilds its list
     /// only then.
     history_rev: Cell<u64>,
+    /// Replacements applied to each dictation, sorted.
+    dictionary: RefCell<Vec<dictionary::Entry>>,
+    /// Bumped whenever `dictionary` changes, like `history_rev`.
+    dictionary_rev: Cell<u64>,
     state: RefCell<State>,
     model_status: RefCell<ModelStatus>,
     downloads: RefCell<HashMap<&'static str, f64>>,
@@ -141,6 +146,8 @@ impl Controller {
             config: RefCell::new(Config::load()),
             history: RefCell::new(history::load()),
             history_rev: Cell::new(0),
+            dictionary: RefCell::new(dictionary::load()),
+            dictionary_rev: Cell::new(0),
             state: RefCell::new(State::Idle),
             model_status: RefCell::new(ModelStatus::Missing),
             downloads: RefCell::default(),
@@ -309,6 +316,55 @@ impl Controller {
         self.notify();
     }
 
+    // Dictionary.
+
+    pub fn dictionary(&self) -> Vec<dictionary::Entry> {
+        self.dictionary.borrow().clone()
+    }
+
+    pub fn dictionary_rev(&self) -> u64 {
+        self.dictionary_rev.get()
+    }
+
+    /// Adds an entry, or changes the one whose `from` was `replacing`.
+    pub fn save_dictionary_entry(&self, replacing: Option<&str>, entry: dictionary::Entry) {
+        let mut entries = self.dictionary();
+        if let Some(from) = replacing {
+            entries.retain(|e| e.from != from);
+        }
+        self.set_dictionary(dictionary::merge(entries, [entry]));
+    }
+
+    pub fn delete_dictionary_entry(&self, from: &str) {
+        let mut entries = self.dictionary();
+        entries.retain(|e| e.from != from);
+        self.set_dictionary(entries);
+    }
+
+    /// Adds the entries in a JSON file, replacing any with the same `from`.
+    /// Returns how many it read.
+    pub fn import_dictionary(&self, path: &std::path::Path) -> anyhow::Result<usize> {
+        let imported = dictionary::read(path)?;
+        let count = imported.len();
+        self.set_dictionary(dictionary::merge(self.dictionary(), imported));
+        Ok(count)
+    }
+
+    pub fn export_dictionary(&self, path: &std::path::Path) -> anyhow::Result<()> {
+        dictionary::write(path, &self.dictionary.borrow())
+    }
+
+    fn set_dictionary(&self, entries: Vec<dictionary::Entry>) {
+        if let Err(e) = dictionary::save(&entries) {
+            self.report(format!("Couldn't save the dictionary: {e}"));
+        }
+        *self.dictionary.borrow_mut() = entries;
+        self.dictionary_rev.set(self.dictionary_rev.get() + 1);
+        self.notify();
+    }
+
+    // Models.
+
     pub fn download(&self, id: &'static str) {
         let Some(model) = models::find(id) else {
             return;
@@ -439,7 +495,9 @@ impl Controller {
     }
 
     fn deliver(&self, result: Result<String, String>) {
-        let outcome = match result.map(|text| output::clean(&text)) {
+        let outcome = match result
+            .map(|text| dictionary::apply(&output::clean(&text), &self.dictionary.borrow()))
+        {
             Ok(text) if text.is_empty() => "no_speech",
             Ok(text) => {
                 self.remember(&text);
