@@ -4,10 +4,10 @@ Voice dictation for Linux (GNOME on Wayland). Press a shortcut, speak, press it 
 
 ## Install
 
-simplvoice builds from source. You need a recent stable Rust (edition 2024) and these libraries and tools: GTK 4, libadwaita, ALSA, Vulkan headers, glslc, cmake, clang, OpenSSL headers, wl-clipboard and secret-tool (libsecret, for cloud API keys). On Fedora:
+simplvoice builds from source. You need a recent stable Rust (edition 2024), Node with pnpm, and these libraries and tools: WebKitGTK 4.1 and libsoup 3 (for the window), ALSA, Vulkan headers, glslc, cmake, clang, OpenSSL headers, wl-clipboard and secret-tool (libsecret, for cloud API keys). On Fedora:
 
 ```sh
-sudo dnf install gtk4-devel libadwaita-devel alsa-lib-devel vulkan-headers vulkan-loader-devel glslc cmake clang openssl-devel wl-clipboard libsecret
+sudo dnf install webkit2gtk4.1-devel libsoup3-devel alsa-lib-devel vulkan-headers vulkan-loader-devel glslc cmake clang openssl-devel wl-clipboard libsecret
 ```
 
 Then clone and install:
@@ -34,6 +34,7 @@ simplvoice --background    # start without opening the window
 simplvoice toggle          # start recording, or stop and transcribe
 simplvoice stop            # stop recording and transcribe
 simplvoice cancel          # stop without transcribing
+simplvoice quit            # quit the running simplvoice
 ```
 
 The shortcut is a GNOME custom shortcut that runs `simplvoice toggle`. `toggle` starts simplvoice if it isn't running.
@@ -60,9 +61,10 @@ Everything runs locally unless you choose otherwise. Under **Settings → Cloud 
 
 ## How it works
 
-- One binary. The running instance is a GApplication (`dev.mp_lb.Simplvoice`) that holds itself open with no window, so the model stays loaded. `toggle`, `stop` and `cancel` call its actions over D-Bus.
+- One binary, built with [Tauri](https://tauri.app): Rust underneath, and a window drawn with web tech (React, in `ui/`). The running instance stays open with no window, so the model stays loaded; closing the window frees its memory. `toggle`, `stop`, `cancel` and `quit` send a line to it on `$XDG_RUNTIME_DIR/simplvoice/control.sock`.
+- `src/dictation/` is dictation itself (recording, models, transcription, history, the dictionary), and knows nothing about the desktop. `src/platform/` is what each desktop does its own way: the clipboard, API keys, the shortcut, the bubble and start at login. Only GNOME on Wayland so far.
 - Speech recognition comes from [transcribe-rs](https://crates.io/crates/transcribe-rs), on a worker thread.
-- `$XDG_RUNTIME_DIR/simplvoice/` holds `state`, `outcome.json` and `audio.sock` (level frames at 100 Hz).
+- `$XDG_RUNTIME_DIR/simplvoice/` also holds `state`, `outcome.json` and `audio.sock` (level frames at 100 Hz).
 - The recording bubble is a GNOME Shell extension (`data/gnome-shell/simplvoice-bubble@mp-lb.dev`) that reads those files: a level meter and stop button while recording (Escape cancels), then the result. GNOME doesn't let apps draw overlays, so it has to live in the shell. The binary embeds its files; the Settings tab installs and enables it (it starts at the next login), and each launch updates an installed copy, which the extension hot-reloads.
 
 ## Contributing
@@ -73,7 +75,10 @@ Issues and pull requests are welcome. simplvoice is meant to stay small: one sho
 cargo fmt
 cargo clippy --release
 cargo test --release
+pnpm check
 ```
+
+`pnpm dev` runs simplvoice with the window loading from Vite, so UI changes show as you save.
 
 ## Licence
 

@@ -3,8 +3,9 @@
 //! apps draw overlays, so it has to live in the shell. simplvoice carries
 //! the extension's files and installs them for the user.
 
-use gtk::gio::{self, prelude::*};
-use gtk::glib::{self, Variant, VariantDict};
+use gio::glib::{self, Variant, VariantDict};
+use gio::prelude::*;
+use serde::Serialize;
 use std::path::PathBuf;
 
 const UUID: &str = "simplvoice-bubble@mp-lb.dev";
@@ -15,7 +16,7 @@ macro_rules! file {
         (
             $name,
             include_str!(concat!(
-                "../data/gnome-shell/simplvoice-bubble@mp-lb.dev/",
+                "../../../data/gnome-shell/simplvoice-bubble@mp-lb.dev/",
                 $name
             )),
         )
@@ -29,7 +30,7 @@ const FILES: &[(&str, &str)] = &[
     file!("bubble.css"),
 ];
 
-pub enum Status {
+enum Status {
     /// Not GNOME Shell.
     Unsupported,
     Off,
@@ -39,15 +40,32 @@ pub enum Status {
     Failed(String),
 }
 
+/// The bubble as the window shows it.
+#[derive(Serialize)]
+pub struct Info {
+    pub supported: bool,
+    pub on: bool,
+    pub text: String,
+}
+
+pub fn info() -> Info {
+    let status = status();
+    Info {
+        supported: !matches!(status, Status::Unsupported),
+        on: status.is_on(),
+        text: status.text(),
+    }
+}
+
 impl Status {
-    pub fn is_on(&self) -> bool {
+    fn is_on(&self) -> bool {
         matches!(
             self,
             Status::NeedsLogin | Status::Running | Status::Failed(_)
         )
     }
 
-    pub fn text(&self) -> String {
+    fn text(&self) -> String {
         match self {
             Status::Unsupported => "Needs GNOME Shell".into(),
             Status::Off => "Shows a level meter while you record, then the result".into(),
@@ -59,15 +77,15 @@ impl Status {
 }
 
 fn dir() -> PathBuf {
-    glib::user_data_dir()
+    dirs::data_dir()
+        .unwrap_or_default()
         .join("gnome-shell")
         .join("extensions")
         .join(UUID)
 }
 
 fn shell_settings() -> Option<gio::Settings> {
-    gio::SettingsSchemaSource::default()?.lookup(SHELL_SCHEMA, true)?;
-    Some(gio::Settings::new(SHELL_SCHEMA))
+    super::settings(SHELL_SCHEMA)
 }
 
 fn enabled_in(settings: &gio::Settings) -> bool {
@@ -77,7 +95,7 @@ fn enabled_in(settings: &gio::Settings) -> bool {
         .any(|s| s == UUID)
 }
 
-pub fn status() -> Status {
+fn status() -> Status {
     let Some(settings) = shell_settings() else {
         return Status::Unsupported;
     };

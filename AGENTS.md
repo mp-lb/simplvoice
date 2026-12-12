@@ -1,6 +1,6 @@
 # simplvoice
 
-Voice dictation for GNOME on Wayland, local by default with optional cloud models, in Rust (GTK 4 + libadwaita, transcribe-rs). `README.md` describes the app, its install and how it works.
+Voice dictation for GNOME on Wayland, local by default with optional cloud models, in Rust with Tauri (a React window in `ui/`) and transcribe-rs. Linux only for now, but built to add macOS later: `src/dictation/` stays free of desktop code, and everything a desktop does its own way goes in `src/platform/`. `README.md` describes the app, its install and how it works.
 
 ## Product boundaries
 
@@ -11,11 +11,16 @@ Voice dictation for GNOME on Wayland, local by default with optional cloud model
 ## Development
 
 ```sh
-cargo build --release
+pnpm install
+pnpm dev                  # run with the window served by Vite
+pnpm build                # release binary in target/release (plain cargo build serves the dev server)
 cargo test --release
 cargo clippy --release
+pnpm check                # type-check the UI
 scripts/install.sh        # install for this user and restart a running instance
 ```
+
+The window follows libadwaita's look (boxed lists, switches, dialogs) in plain CSS (`ui/src/styles.css`), with no UI library. The controller (`src/dictation/controller.rs`) owns all state on its own thread; commands send it closures and it sends the window events with whole views of what changed.
 
 `ort` is pinned to `2.0.0-rc.12` in `Cargo.lock`, the version transcribe-rs 0.3.12 is written for; later release candidates break its build. Don't `cargo update` it blindly.
 

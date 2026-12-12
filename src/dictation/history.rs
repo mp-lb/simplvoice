@@ -38,7 +38,7 @@ impl Entry {
 }
 
 fn dir() -> PathBuf {
-    gtk::glib::user_data_dir().join("simplvoice")
+    super::paths::data()
 }
 
 fn path() -> PathBuf {
@@ -56,7 +56,7 @@ pub fn recording(at_ms: i64) -> Option<PathBuf> {
 
 pub fn save_recording(at_ms: i64, samples: &[f32]) -> anyhow::Result<()> {
     std::fs::create_dir_all(recordings())?;
-    let audio = crate::wav::encode(samples, crate::recorder::TARGET_RATE);
+    let audio = super::wav::encode(samples, super::recorder::TARGET_RATE);
     std::fs::write(recordings().join(format!("{at_ms}.wav")), audio)?;
     Ok(())
 }
@@ -64,9 +64,9 @@ pub fn save_recording(at_ms: i64, samples: &[f32]) -> anyhow::Result<()> {
 /// An entry's recording as 16 kHz samples, ready to transcribe again.
 pub fn load_recording(at_ms: i64) -> anyhow::Result<Vec<f32>> {
     let path = recording(at_ms).ok_or_else(|| anyhow::anyhow!("its recording wasn't kept"))?;
-    let (samples, rate) = crate::wav::decode(&std::fs::read(path)?)?;
+    let (samples, rate) = super::wav::decode(&std::fs::read(path)?)?;
     anyhow::ensure!(
-        rate == crate::recorder::TARGET_RATE,
+        rate == super::recorder::TARGET_RATE,
         "its recording is {rate} Hz"
     );
     Ok(samples)
@@ -83,16 +83,33 @@ pub fn delete_recording(at_ms: i64) -> anyhow::Result<()> {
     Ok(remove(&recordings().join(format!("{at_ms}.wav")))?)
 }
 
-/// The space all recordings take, in bytes.
-pub fn recordings_size() -> u64 {
-    std::fs::read_dir(recordings())
-        .map(|dir| {
-            dir.flatten()
-                .filter_map(|file| file.metadata().ok())
-                .map(|meta| meta.len())
-                .sum()
-        })
-        .unwrap_or(0)
+/// The recordings that were kept, and the space they take.
+pub struct Recorded {
+    pub ids: std::collections::HashSet<i64>,
+    /// In bytes.
+    pub size: u64,
+}
+
+pub fn recorded() -> Recorded {
+    let mut recorded = Recorded {
+        ids: Default::default(),
+        size: 0,
+    };
+    for file in std::fs::read_dir(recordings())
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let name = file.file_name();
+        let Some(id) = name.to_str().and_then(|n| n.strip_suffix(".wav")) else {
+            continue;
+        };
+        if let Ok(id) = id.parse() {
+            recorded.ids.insert(id);
+        }
+        recorded.size += file.metadata().map(|m| m.len()).unwrap_or(0);
+    }
+    recorded
 }
 
 pub fn delete_recordings() -> anyhow::Result<()> {

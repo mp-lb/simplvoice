@@ -40,7 +40,7 @@ pub enum Transcriber {
 impl Transcriber {
     /// Transcribes 16 kHz mono samples. `hints` lists words to expect.
     pub fn transcribe(&self, samples: &[f32], hints: Option<&str>) -> anyhow::Result<String> {
-        let audio = crate::wav::encode(samples, crate::recorder::TARGET_RATE);
+        let audio = super::wav::encode(samples, super::recorder::TARGET_RATE);
         match self {
             Self::OpenRouter { key, model } => {
                 let mut prompt = "Transcribe this audio exactly as spoken, with punctuation. \
@@ -112,7 +112,7 @@ pub struct Cleanup {
     pub model: String,
     /// The user's own instructions, added to [`CLEANUP_PROMPT`].
     pub instructions: String,
-    /// The dictionary as lines of text, see [`crate::dictionary::glossary`].
+    /// The dictionary as lines of text, see [`super::dictionary::glossary`].
     pub glossary: Option<String>,
 }
 

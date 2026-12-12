@@ -82,9 +82,7 @@ impl Entry {
 }
 
 fn path() -> PathBuf {
-    gtk::glib::user_config_dir()
-        .join("simplvoice")
-        .join("dictionary.json")
+    super::paths::config().join("dictionary.json")
 }
 
 /// The saved entries, sorted. Missing or unreadable means none.

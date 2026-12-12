@@ -1,6 +1,6 @@
 //! User settings in ~/.config/simplvoice/config.toml. The keyboard shortcut
 //! and start-at-login live in GNOME's own settings, and API keys in GNOME
-//! Keyring (see [`crate::secrets`]), not here.
+//! Keyring (see [`crate::platform::secrets`]), not here.
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -9,10 +9,10 @@ use std::path::PathBuf;
 #[serde(default)]
 pub struct Config {
     /// What transcribes dictation: the id of a model in
-    /// [`crate::models::CATALOG`], or [`crate::cloud::OPENROUTER`] or
-    /// [`crate::cloud::ENDPOINT`].
+    /// [`super::models::CATALOG`], or [`super::cloud::OPENROUTER`] or
+    /// [`super::cloud::ENDPOINT`].
     pub model: String,
-    /// Whether to keep past dictations, see [`crate::history`].
+    /// Whether to keep past dictations, see [`super::history`].
     pub history: bool,
     pub openrouter: OpenRouter,
     pub endpoint: Endpoint,
@@ -22,7 +22,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            model: crate::models::DEFAULT_MODEL.to_string(),
+            model: super::models::DEFAULT_MODEL.to_string(),
             history: true,
             openrouter: OpenRouter::default(),
             endpoint: Endpoint::default(),
@@ -78,9 +78,7 @@ pub struct Cleanup {
 }
 
 fn path() -> PathBuf {
-    gtk::glib::user_config_dir()
-        .join("simplvoice")
-        .join("config.toml")
+    super::paths::config().join("config.toml")
 }
 
 impl Config {

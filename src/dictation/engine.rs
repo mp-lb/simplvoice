@@ -2,7 +2,7 @@
 //! transcribing never block the UI. Requests run in order, so a dictation
 //! sent while a model loads waits for it.
 
-use crate::models::{self, Engine as Kind};
+use super::models::{self, Engine as Kind};
 use std::sync::mpsc;
 use transcribe_rs::onnx::{Quantization, parakeet::ParakeetModel};
 use transcribe_rs::whisper_cpp::{WhisperEngine, WhisperInferenceParams};
@@ -28,7 +28,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn spawn(events: async_channel::Sender<Event>) -> Self {
+    pub fn spawn(events: impl Fn(Event) + Send + 'static) -> Self {
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()
             .name("engine".into())
@@ -42,13 +42,13 @@ impl Engine {
     }
 }
 
-fn run(rx: mpsc::Receiver<Request>, events: async_channel::Sender<Event>) {
+fn run(rx: mpsc::Receiver<Request>, events: impl Fn(Event)) {
     let mut loaded: Option<(&'static str, Model)> = None;
     for request in rx {
         match request {
             Request::Load(id) => {
                 if loaded.as_ref().is_some_and(|(current, _)| *current == id) {
-                    let _ = events.send_blocking(Event::Loaded(Ok(id)));
+                    events(Event::Loaded(Ok(id)));
                     continue;
                 }
                 loaded = None; // Free the old model before loading the next.
@@ -56,7 +56,7 @@ fn run(rx: mpsc::Receiver<Request>, events: async_channel::Sender<Event>) {
                     loaded = Some((id, model));
                     id
                 });
-                let _ = events.send_blocking(Event::Loaded(result));
+                events(Event::Loaded(result));
             }
             Request::Unload => loaded = None,
             Request::Transcribe { samples, hints } => {
@@ -64,7 +64,7 @@ fn run(rx: mpsc::Receiver<Request>, events: async_channel::Sender<Event>) {
                     None => Err("No model is loaded".to_string()),
                     Some((_, model)) => model.transcribe(&samples, hints),
                 };
-                let _ = events.send_blocking(Event::Transcribed(result));
+                events(Event::Transcribed(result));
             }
         }
     }
