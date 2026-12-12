@@ -1,31 +1,82 @@
-//! Words and phrases the model gets wrong, and how to write them, kept in
-//! ~/.config/simplvoice/dictionary.json. Each dictation has them replaced
-//! before it reaches the clipboard. The file is also the import and export
-//! format: a JSON array of `{"from": "...", "to": "..."}`.
+//! Words the model gets wrong, kept in ~/.config/simplvoice/dictionary.json
+//! and applied to each dictation before it reaches the clipboard. The file
+//! is also the import and export format, a JSON array of entries:
+//!
+//! - `{"word": "ArcNet"}`: always spelled like this, whatever its case.
+//! - `{"from": "Arknet", "to": "ArcNet"}`: replaced, keeping a capital first
+//!   letter at the start of a sentence.
+//! - `{"from": "my email", "to": "hi@example.com", "snippet": true}`:
+//!   replaced exactly as written, for text you insert by voice.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Entry {
-    /// What the model writes. Matched as whole words, ignoring case.
-    pub from: String,
-    /// What to write instead.
-    pub to: String,
+#[serde(untagged)]
+pub enum Entry {
+    Word {
+        word: String,
+    },
+    Replacement {
+        /// What the model writes. Matched as whole words, ignoring case.
+        from: String,
+        /// What to write instead.
+        to: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        snippet: bool,
+    },
 }
 
 impl Entry {
-    /// Trims both sides; `None` if either is empty.
-    pub fn new(from: &str, to: &str) -> Option<Self> {
+    /// An entry that writes `to`, replacing `from` if given (a word
+    /// otherwise). Trims both; `None` if `to` is empty.
+    pub fn new(from: &str, to: &str, snippet: bool) -> Option<Self> {
         let (from, to) = (from.trim(), to.trim());
-        (!from.is_empty() && !to.is_empty()).then(|| Self {
-            from: from.to_string(),
-            to: to.to_string(),
-        })
+        if to.is_empty() {
+            None
+        } else if from.is_empty() || (!snippet && from.to_lowercase() == to.to_lowercase()) {
+            Some(Self::Word {
+                word: to.to_string(),
+            })
+        } else {
+            Some(Self::Replacement {
+                from: from.to_string(),
+                to: to.to_string(),
+                snippet,
+            })
+        }
+    }
+
+    /// What it matches: the replaced phrase, or the word itself.
+    pub fn from(&self) -> &str {
+        match self {
+            Self::Word { word } => word,
+            Self::Replacement { from, .. } => from,
+        }
+    }
+
+    /// What it writes.
+    pub fn to(&self) -> &str {
+        match self {
+            Self::Word { word } => word,
+            Self::Replacement { to, .. } => to,
+        }
+    }
+
+    pub fn is_snippet(&self) -> bool {
+        matches!(self, Self::Replacement { snippet: true, .. })
     }
 
     fn key(&self) -> String {
-        self.from.to_lowercase()
+        self.from().to_lowercase()
+    }
+
+    /// Cleans it up as [`Entry::new`] does.
+    fn normalized(&self) -> Option<Self> {
+        match self {
+            Self::Word { word } => Self::new("", word, false),
+            Self::Replacement { from, to, snippet } => Self::new(from, to, *snippet),
+        }
     }
 }
 
@@ -72,7 +123,7 @@ pub fn write(path: &Path, entries: &[Entry]) -> anyhow::Result<()> {
 /// Adds `new` to `entries`, replacing any with the same `from`, and sorts.
 pub fn merge(mut entries: Vec<Entry>, new: impl IntoIterator<Item = Entry>) -> Vec<Entry> {
     for entry in new {
-        let Some(entry) = Entry::new(&entry.from, &entry.to) else {
+        let Some(entry) = entry.normalized() else {
             continue;
         };
         entries.retain(|e| e.key() != entry.key());
@@ -83,13 +134,14 @@ pub fn merge(mut entries: Vec<Entry>, new: impl IntoIterator<Item = Entry>) -> V
 }
 
 /// Replaces every whole-word match of an entry's `from`, ignoring case.
-/// Longer phrases win over shorter ones that start at the same place.
+/// Longer phrases win over shorter ones that start at the same place. A
+/// capitalised match keeps its capital unless the entry is a snippet.
 pub fn apply(text: &str, entries: &[Entry]) -> String {
     if entries.is_empty() {
         return text.to_string();
     }
     let mut by_length: Vec<&Entry> = entries.iter().collect();
-    by_length.sort_by_key(|e| std::cmp::Reverse(e.from.chars().count()));
+    by_length.sort_by_key(|e| std::cmp::Reverse(e.from().chars().count()));
 
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -98,7 +150,7 @@ pub fn apply(text: &str, entries: &[Entry]) -> String {
         let matched = (!after_word)
             .then(|| {
                 by_length.iter().find_map(|entry| {
-                    let len = match_len(rest, &entry.from)?;
+                    let len = match_len(rest, entry.from())?;
                     let next = rest[len..].chars().next();
                     (!next.is_some_and(char::is_alphanumeric)).then_some((entry, len))
                 })
@@ -106,7 +158,7 @@ pub fn apply(text: &str, entries: &[Entry]) -> String {
             .flatten();
         match matched {
             Some((entry, len)) => {
-                out.push_str(&entry.to);
+                out.push_str(&written(entry, &rest[..len]));
                 rest = &rest[len..];
                 after_word = true;
             }
@@ -118,6 +170,19 @@ pub fn apply(text: &str, entries: &[Entry]) -> String {
         }
     }
     out
+}
+
+/// What an entry writes in place of `matched`.
+fn written(entry: &Entry, matched: &str) -> String {
+    let to = entry.to();
+    let mut chars = to.chars();
+    let capitalise = !entry.is_snippet()
+        && matched.chars().next().is_some_and(char::is_uppercase)
+        && chars.clone().next().is_some_and(char::is_lowercase);
+    match chars.next() {
+        Some(first) if capitalise => first.to_uppercase().chain(chars).collect(),
+        _ => to.to_string(),
+    }
 }
 
 /// The byte length of `pattern` at the start of `text`, ignoring case.
@@ -136,53 +201,93 @@ fn match_len(text: &str, pattern: &str) -> Option<usize> {
 mod tests {
     use super::*;
 
-    fn entries(pairs: &[(&str, &str)]) -> Vec<Entry> {
+    fn entries(list: &[(&str, &str, bool)]) -> Vec<Entry> {
         merge(
             Vec::new(),
-            pairs.iter().filter_map(|(from, to)| Entry::new(from, to)),
+            list.iter()
+                .filter_map(|(from, to, snippet)| Entry::new(from, to, *snippet)),
         )
     }
 
     #[test]
     fn replaces_whole_words_ignoring_case() {
-        let dict = entries(&[("simple voice", "simplvoice"), ("cat", "dog")]);
+        let dict = entries(&[("simple voice", "simplvoice", false), ("cat", "dog", false)]);
         assert_eq!(
             apply("Simple voice is great. Concatenate the cat!", &dict),
-            "simplvoice is great. Concatenate the dog!"
+            "Simplvoice is great. Concatenate the dog!"
         );
     }
 
     #[test]
     fn prefers_longer_phrases() {
-        let dict = entries(&[("map", "MAP"), ("map lab", "MAP Lab")]);
+        let dict = entries(&[("map", "MAP", false), ("map lab", "MAP Lab", false)]);
         assert_eq!(apply("map lab and a map", &dict), "MAP Lab and a MAP");
+    }
+
+    #[test]
+    fn words_fix_spelling_but_keep_a_sentence_capital() {
+        let dict = entries(&[("", "ArcNet", false), ("", "sync", false)]);
+        assert_eq!(
+            apply("Sync with arcnet. ARCNET syncs.", &dict),
+            "Sync with ArcNet. ArcNet syncs."
+        );
+    }
+
+    #[test]
+    fn snippets_are_written_exactly() {
+        let dict = entries(&[("my email", "hi@example.com", true)]);
+        assert_eq!(apply("My email, please.", &dict), "hi@example.com, please.");
+    }
+
+    #[test]
+    fn new_makes_words_when_nothing_is_replaced() {
+        assert_eq!(
+            Entry::new(" ", "Zod", false),
+            Some(Entry::Word { word: "Zod".into() })
+        );
+        assert_eq!(
+            Entry::new("zod", "Zod", false),
+            Some(Entry::Word { word: "Zod".into() })
+        );
+        assert_eq!(Entry::new("zod", " ", false), None);
     }
 
     #[test]
     fn merge_replaces_same_from_and_drops_empty() {
         let dict = merge(
-            entries(&[("Foo", "a"), ("bar", "b")]),
+            entries(&[("Foo", "a", false), ("bar", "b", false)]),
             [
-                Entry {
-                    from: "foo".into(),
-                    to: "c".into(),
-                },
-                Entry {
-                    from: " ".into(),
-                    to: "x".into(),
-                },
+                Entry::Word { word: "foo".into() },
+                Entry::Word { word: " ".into() },
             ],
         );
-        assert_eq!(dict, entries(&[("bar", "b"), ("foo", "c")]));
+        assert_eq!(dict, entries(&[("bar", "b", false), ("", "foo", false)]));
     }
 
     #[test]
-    fn round_trips_through_a_file() {
+    fn reads_and_writes_every_kind() {
+        let json = r#"[
+  {
+    "word": "ArcNet"
+  },
+  {
+    "from": "Arknet",
+    "to": "ArcNet"
+  },
+  {
+    "from": "my email",
+    "to": "hi@example.com",
+    "snippet": true
+  }
+]
+"#;
         let path =
             std::env::temp_dir().join(format!("simplvoice-dict-{}.json", std::process::id()));
-        let dict = entries(&[("simple voice", "simplvoice")]);
+        std::fs::write(&path, json).unwrap();
+        let dict = read(&path).unwrap();
+        assert_eq!(dict.len(), 3);
         write(&path, &dict).unwrap();
-        assert_eq!(read(&path).unwrap(), dict);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), json);
         let _ = std::fs::remove_file(path);
     }
 }

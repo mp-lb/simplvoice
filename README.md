@@ -24,7 +24,7 @@ Then open **simplvoice** from the app grid, download a model, pick a shortcut, t
 
 The window opens on **History**: past dictations, newest first, to copy again or delete. History is on by default and stays on this computer; turn it off under **Settings**.
 
-**Dictionary** fixes words the model gets wrong: add what it writes (say "simple voice") and what to write instead ("simplvoice"). simplvoice replaces whole words and ignores case, on every model. Import and export it as JSON from the ⋮ menu, as an array of `{"from": "...", "to": "..."}`. Importing adds to what's there and replaces entries with the same `from`.
+**Dictionary** fixes words the model gets wrong. Add a word to fix its spelling and capitals ("ArcNet"), a replacement for what the model writes instead ("Arknet" → "ArcNet"), or a snippet to insert text exactly by voice ("my email address" → your email). Matches are whole words and ignore case, on every model. Import and export it as JSON from the ⋮ menu: an array of `{"word": "..."}`, `{"from": "...", "to": "..."}` and `{"from": "...", "to": "...", "snippet": true}`. Importing adds to what's there and replaces entries for the same word.
 
 ## Use
 

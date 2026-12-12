@@ -471,8 +471,12 @@ impl DictionaryPage {
 
     fn row(self: &Rc<Self>, entry: dictionary::Entry) -> adw::ActionRow {
         let row = adw::ActionRow::builder()
-            .title(&entry.to)
-            .subtitle(format!("Replaces “{}”", entry.from))
+            .title(entry.to())
+            .subtitle(match &entry {
+                dictionary::Entry::Word { .. } => "Word".to_string(),
+                e if e.is_snippet() => format!("Snippet for “{}”", e.from()),
+                e => format!("Replaces “{}”", e.from()),
+            })
             .use_markup(false)
             .activatable(true)
             .build();
@@ -483,7 +487,7 @@ impl DictionaryPage {
             .css_classes(["flat"])
             .build();
         delete.connect_clicked({
-            let (weak, from) = (self.controller.clone(), entry.from.clone());
+            let (weak, from) = (self.controller.clone(), entry.from().to_string());
             move |_| {
                 if let Some(c) = weak.upgrade() {
                     c.delete_dictionary_entry(&from);
@@ -504,20 +508,33 @@ impl DictionaryPage {
 
     /// Opens a dialog to add an entry, or change `existing`.
     fn edit(&self, existing: Option<&dictionary::Entry>) {
-        let from = adw::EntryRow::builder()
-            .title("Heard as")
-            .text(existing.map_or("", |e| e.from.as_str()))
-            .build();
         let to = adw::EntryRow::builder()
             .title("Write as")
-            .text(existing.map_or("", |e| e.to.as_str()))
+            .text(existing.map_or("", |e| e.to()))
+            .build();
+        let from = adw::EntryRow::builder()
+            .title("Replacing (optional)")
+            .text(match existing {
+                Some(dictionary::Entry::Replacement { from, .. }) => from.as_str(),
+                _ => "",
+            })
+            .build();
+        let snippet = adw::SwitchRow::builder()
+            .title("Snippet")
+            .subtitle("Write it exactly, even at the start of a sentence")
+            .active(existing.is_some_and(dictionary::Entry::is_snippet))
             .build();
         let fields = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["boxed-list"])
             .build();
-        fields.append(&from);
         fields.append(&to);
+        fields.append(&from);
+        fields.append(&snippet);
+        let entry = {
+            let (from, to, snippet) = (from.clone(), to.clone(), snippet.clone());
+            move || dictionary::Entry::new(&from.text(), &to.text(), snippet.is_active())
+        };
 
         let dialog = adw::AlertDialog::builder()
             .heading(if existing.is_some() {
@@ -525,7 +542,10 @@ impl DictionaryPage {
             } else {
                 "Add word"
             })
-            .body("What the model writes, and what to write instead.")
+            .body(
+                "How to write a word, and what the model writes instead if it \
+                 gets it wrong. A word on its own fixes its spelling and capitals.",
+            )
             .extra_child(&fields)
             .close_response("cancel")
             .default_response("save")
@@ -533,12 +553,17 @@ impl DictionaryPage {
         dialog.add_responses(&[("cancel", "Cancel"), ("save", "Save")]);
         dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
         let valid = {
-            let (from, to, dialog) = (from.clone(), to.clone(), dialog.downgrade());
+            let (entry, from, snippet, dialog) = (
+                entry.clone(),
+                from.clone(),
+                snippet.clone(),
+                dialog.downgrade(),
+            );
             move || {
                 if let Some(dialog) = dialog.upgrade() {
-                    let ok = dictionary::Entry::new(&from.text(), &to.text()).is_some();
-                    dialog.set_response_enabled("save", ok);
+                    dialog.set_response_enabled("save", entry().is_some());
                 }
+                snippet.set_sensitive(!from.text().trim().is_empty());
             }
         };
         valid();
@@ -548,12 +573,9 @@ impl DictionaryPage {
         }
         dialog.connect_response(Some("save"), {
             let weak = self.controller.clone();
-            let replacing = existing.map(|e| e.from.clone());
+            let replacing = existing.map(|e| e.from().to_string());
             move |_, _| {
-                if let (Some(c), Some(entry)) = (
-                    weak.upgrade(),
-                    dictionary::Entry::new(&from.text(), &to.text()),
-                ) {
+                if let (Some(c), Some(entry)) = (weak.upgrade(), entry()) {
                     c.save_dictionary_entry(replacing.as_deref(), entry);
                 }
             }

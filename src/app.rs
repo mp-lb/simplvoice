@@ -330,14 +330,14 @@ impl Controller {
     pub fn save_dictionary_entry(&self, replacing: Option<&str>, entry: dictionary::Entry) {
         let mut entries = self.dictionary();
         if let Some(from) = replacing {
-            entries.retain(|e| e.from != from);
+            entries.retain(|e| e.from() != from);
         }
         self.set_dictionary(dictionary::merge(entries, [entry]));
     }
 
     pub fn delete_dictionary_entry(&self, from: &str) {
         let mut entries = self.dictionary();
-        entries.retain(|e| e.from != from);
+        entries.retain(|e| e.from() != from);
         self.set_dictionary(entries);
     }
 
