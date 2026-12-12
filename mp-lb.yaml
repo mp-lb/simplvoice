@@ -1,0 +1,11 @@
+# MAP Lab repo manifest. Edit this file; .simplkode/config.yaml is derived from it.
+slug: simplvoice
+name: simplvoice
+type: github
+remote: mp-lb/simplvoice
+emoji: 🎙️
+description: "Private voice dictation for Linux: one shortcut, text on your clipboard."
+tags:
+  - mp-lb
+  - nonstandard
+  - featured
