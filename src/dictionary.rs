@@ -1,5 +1,6 @@
-//! Words the model gets wrong, kept in ~/.config/simplvoice/dictionary.json
-//! and applied to each dictation before it reaches the clipboard. The file
+//! Words the model gets wrong, kept in ~/.config/simplvoice/dictionary.json.
+//! Whisper gets them as hints while it listens (see [`hints`]), and every
+//! dictation has them applied before it reaches the clipboard. The file
 //! is also the import and export format, a JSON array of entries:
 //!
 //! - `{"word": "ArcNet"}`: always spelled like this, whatever its case.
@@ -133,6 +134,20 @@ pub fn merge(mut entries: Vec<Entry>, new: impl IntoIterator<Item = Entry>) -> V
     entries
 }
 
+/// The words to expect, as a prompt for Whisper: each word and replacement
+/// target once, in a sentence it reads as something said before. Snippets
+/// aren't words to recognise, so they're left out. `None` if there are none.
+pub fn hints(entries: &[Entry]) -> Option<String> {
+    let mut seen = std::collections::HashSet::new();
+    let terms: Vec<&str> = entries
+        .iter()
+        .filter(|e| !e.is_snippet())
+        .map(Entry::to)
+        .filter(|to| seen.insert(to.to_lowercase()))
+        .collect();
+    (!terms.is_empty()).then(|| format!("Glossary: {}.", terms.join(", ")))
+}
+
 /// Replaces every whole-word match of an entry's `from`, ignoring case.
 /// Longer phrases win over shorter ones that start at the same place. A
 /// capitalised match keeps its capital unless the entry is a snippet.
@@ -237,6 +252,18 @@ mod tests {
     fn snippets_are_written_exactly() {
         let dict = entries(&[("my email", "hi@example.com", true)]);
         assert_eq!(apply("My email, please.", &dict), "hi@example.com, please.");
+    }
+
+    #[test]
+    fn hints_list_each_term_once_without_snippets() {
+        let dict = entries(&[
+            ("", "ArcNet", false),
+            ("Arknet", "ArcNet", false),
+            ("cue", "queue", false),
+            ("my email", "hi@example.com", true),
+        ]);
+        assert_eq!(hints(&dict).as_deref(), Some("Glossary: ArcNet, queue."));
+        assert_eq!(hints(&[]), None);
     }
 
     #[test]

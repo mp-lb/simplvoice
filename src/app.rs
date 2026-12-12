@@ -452,7 +452,10 @@ impl Controller {
         let State::Recording(recorder) = self.state.replace(State::Transcribing) else {
             return;
         };
-        self.engine.send(Request::Transcribe(recorder.finish()));
+        self.engine.send(Request::Transcribe {
+            samples: recorder.finish(),
+            hints: dictionary::hints(&self.dictionary.borrow()),
+        });
         self.runtime.set_state("transcribing");
         self.notify();
     }
