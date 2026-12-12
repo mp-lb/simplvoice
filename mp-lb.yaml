@@ -9,3 +9,12 @@ tags:
   - mp-lb
   - experiment
   - featured
+icon:
+  background: apricot
+  foreground: ink
+  pixels:
+    - "..#.."
+    - "#.#.#"
+    - "#####"
+    - "#.#.#"
+    - "..#.."
