@@ -56,7 +56,7 @@ Everything runs locally unless you choose otherwise. Under **Settings → Cloud 
 
 - **Transcribe with OpenRouter**: an audio model such as Gemini (`google/gemini-3.8-flash` by default) hears your recording along with your dictionary as hints. Your audio goes to OpenRouter.
 - **Transcribe with a speech-to-text API**: any OpenAI-compatible `/audio/transcriptions` endpoint, such as Groq (`whisper-large-v3-turbo`, the default) or a server on your own network. The key is optional. Your audio goes to that API.
-- **Clean up with an LLM**: after transcription, local or cloud, an LLM on OpenRouter (`anthropic/claude-haiku-5.5` by default) fixes misheard words using your dictionary and your own editable instructions. Your text goes to OpenRouter. If cleanup fails, you get the text as transcribed.
+- **Clean up with an LLM**: after transcription, local or cloud, an LLM on OpenRouter (`anthropic/claude-haiku-5.5` by default) fixes misheard words using your dictionary, plus any instructions of your own (say, British spelling). Your text goes to OpenRouter. If cleanup fails, you get the text as transcribed.
 
 ## How it works
 

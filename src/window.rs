@@ -939,6 +939,7 @@ impl ModelsGroup {
 struct CleanupGroup {
     group: adw::PreferencesGroup,
     switch: adw::SwitchRow,
+    instructions: adw::ActionRow,
 }
 
 impl CleanupGroup {
@@ -980,8 +981,9 @@ impl CleanupGroup {
             }
         });
         let instructions = adw::ActionRow::builder()
-            .title("Instructions")
-            .subtitle("What the model is told to do with your text")
+            .title("Your instructions")
+            .use_markup(false)
+            .subtitle_lines(1)
             .build();
         let edit = gtk::Button::builder()
             .label("Edit")
@@ -999,7 +1001,11 @@ impl CleanupGroup {
         group.add(&switch);
         group.add(&model);
         group.add(&instructions);
-        Self { group, switch }
+        Self {
+            group,
+            switch,
+            instructions,
+        }
     }
 
     fn refresh(&self, controller: &Controller) {
@@ -1010,6 +1016,13 @@ impl CleanupGroup {
             ""
         } else {
             "Add an OpenRouter API key under Cloud services below."
+        });
+        let instructions = controller.config().cleanup.instructions;
+        let instructions = instructions.trim();
+        self.instructions.set_subtitle(if instructions.is_empty() {
+            "None"
+        } else {
+            instructions
         });
     }
 }
@@ -1030,27 +1043,28 @@ fn edit_instructions(controller: &Rc<Controller>, window: Option<&adw::Applicati
         .css_classes(["card"])
         .build();
     let dialog = adw::AlertDialog::builder()
-        .heading("Cleanup instructions")
-        .body("Your dictionary and the text are added after these.")
+        .heading("Your instructions")
+        .body(
+            "Cleanup already fixes misheard words, punctuation and capitals, using your \
+             dictionary. Add anything else you want, such as \u{201c}Use British \
+             spelling\u{201d} or \u{201c}No em dashes\u{201d}.",
+        )
         .extra_child(&scroll)
         .close_response("cancel")
         .default_response("save")
         .build();
-    dialog.add_responses(&[("cancel", "Cancel"), ("reset", "Reset"), ("save", "Save")]);
+    dialog.add_responses(&[("cancel", "Cancel"), ("save", "Save")]);
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
     let weak = Rc::downgrade(controller);
-    dialog.connect_response(None, move |_, response| {
+    dialog.connect_response(Some("save"), move |_, _| {
         let Some(c) = weak.upgrade() else {
             return;
         };
         let buffer = text.buffer();
-        let instructions = match response {
-            "save" => buffer
-                .text(&buffer.start_iter(), &buffer.end_iter(), false)
-                .to_string(),
-            "reset" => cloud::DEFAULT_INSTRUCTIONS.to_string(),
-            _ => return,
-        };
+        let instructions = buffer
+            .text(&buffer.start_iter(), &buffer.end_iter(), false)
+            .trim()
+            .to_string();
         c.update_config(|config| config.cleanup.instructions = instructions);
     });
     dialog.present(window);

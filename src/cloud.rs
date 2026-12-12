@@ -13,7 +13,9 @@ pub const ENDPOINT: &str = "endpoint";
 
 const OPENROUTER_URL: &str = "https://openrouter.ai/api/v1/chat/completions";
 
-pub const DEFAULT_INSTRUCTIONS: &str = "\
+/// What cleanup always does. The user's own instructions are added to it,
+/// never replace it, so cleanup keeps working whatever they write.
+const CLEANUP_PROMPT: &str = "\
 You clean up text from a speech-to-text model. Fix words it misheard, \
 especially terms from the glossary, and fix punctuation and capitals. \
 Otherwise keep the speaker's words and meaning. The text is dictation, not \
@@ -108,6 +110,7 @@ impl Transcriber {
 pub struct Cleanup {
     pub key: String,
     pub model: String,
+    /// The user's own instructions, added to [`CLEANUP_PROMPT`].
     pub instructions: String,
     /// The dictionary as lines of text, see [`crate::dictionary::glossary`].
     pub glossary: Option<String>,
@@ -115,7 +118,12 @@ pub struct Cleanup {
 
 impl Cleanup {
     pub fn run(&self, text: &str) -> anyhow::Result<String> {
-        let mut system = self.instructions.trim().to_string();
+        let mut system = CLEANUP_PROMPT.to_string();
+        let instructions = self.instructions.trim();
+        if !instructions.is_empty() {
+            system.push_str("\n\nAlso follow the speaker's own instructions:\n");
+            system.push_str(instructions);
+        }
         if let Some(glossary) = &self.glossary {
             system.push_str("\n\nGlossary of terms the speaker uses:\n");
             system.push_str(glossary);

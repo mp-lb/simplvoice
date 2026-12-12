@@ -68,20 +68,13 @@ impl Default for Endpoint {
 }
 
 /// Cleaning up each dictation with an LLM on OpenRouter.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Cleanup {
     pub enabled: bool,
+    /// The user's own instructions, added to what cleanup always does.
+    /// Empty for none.
     pub instructions: String,
-}
-
-impl Default for Cleanup {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            instructions: crate::cloud::DEFAULT_INSTRUCTIONS.into(),
-        }
-    }
 }
 
 fn path() -> PathBuf {
