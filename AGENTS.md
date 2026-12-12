@@ -20,7 +20,7 @@ pnpm check                # type-check the UI
 scripts/install.sh        # install for this user and restart a running instance
 ```
 
-The window is built from [shadcn/ui](https://ui.shadcn.com) components (`ui/src/components/ui`, added with `pnpm shadcn add <name>`) on Tailwind, in shadcn's Lyra style: plain and utilitarian, in JetBrains Mono. `ui/src/components/layout.tsx` holds the few pieces of our own (sections, rows, icon buttons, confirmations). The controller (`src/dictation/controller.rs`) owns all state on its own thread; commands send it closures and it sends the window events with whole views of what changed.
+The window is built from [shadcn/ui](https://ui.shadcn.com) components (`ui/src/components/ui`, added with `pnpm shadcn add <name>`) on Tailwind, in shadcn's Lyra style: plain and utilitarian, in IBM Plex Sans. `ui/src/components/layout.tsx` holds the few pieces of our own (sections, rows, icon buttons, confirmations). The controller (`src/dictation/controller.rs`) owns all state on its own thread; commands send it closures and it sends the window events with whole views of what changed.
 
 `ort` is pinned to `2.0.0-rc.12` in `Cargo.lock`, the version transcribe-rs 0.3.12 is written for; later release candidates break its build. Don't `cargo update` it blindly.
 
