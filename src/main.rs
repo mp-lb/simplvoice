@@ -20,6 +20,7 @@ Usage:
 ";
 
 fn main() -> ExitCode {
+    platform::prepare();
     env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or("warn,simplvoice=info"),
     )

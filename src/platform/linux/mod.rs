@@ -11,6 +11,23 @@ pub use runtime::Runtime;
 
 use gio::prelude::*;
 
+/// Gets the process ready for the window, before any threads start. With
+/// NVIDIA's driver on Wayland, the window's GL drawing can wait forever for
+/// the compositor to release a buffer, freezing the main thread. These turn
+/// off the paths that hang: explicit sync in NVIDIA's EGL, and WebKit's
+/// DMA-BUF renderer. A value the user set themselves wins.
+pub fn prepare() {
+    for (name, value) in [
+        ("__NV_DISABLE_EXPLICIT_SYNC", "1"),
+        ("WEBKIT_DISABLE_DMABUF_RENDERER", "1"),
+    ] {
+        if std::env::var_os(name).is_none() {
+            // SAFETY: called first thing in main, while there's one thread.
+            unsafe { std::env::set_var(name, value) };
+        }
+    }
+}
+
 /// Where simplvoice keeps files for other programs while it runs:
 /// $XDG_RUNTIME_DIR/simplvoice.
 pub fn runtime_dir() -> std::path::PathBuf {
