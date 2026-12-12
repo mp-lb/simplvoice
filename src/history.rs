@@ -83,6 +83,18 @@ pub fn delete_recording(at_ms: i64) -> anyhow::Result<()> {
     Ok(remove(&recordings().join(format!("{at_ms}.wav")))?)
 }
 
+/// The space all recordings take, in bytes.
+pub fn recordings_size() -> u64 {
+    std::fs::read_dir(recordings())
+        .map(|dir| {
+            dir.flatten()
+                .filter_map(|file| file.metadata().ok())
+                .map(|meta| meta.len())
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
 pub fn delete_recordings() -> anyhow::Result<()> {
     match std::fs::remove_dir_all(recordings()) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),

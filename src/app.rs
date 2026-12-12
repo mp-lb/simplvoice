@@ -439,6 +439,32 @@ impl Controller {
         history::recording(at_ms).is_some()
     }
 
+    /// The space recordings take, in bytes.
+    pub fn recordings_size(&self) -> u64 {
+        history::recordings_size()
+    }
+
+    /// Deletes the recordings of dictations from before `before_ms` that
+    /// were transcribed, keeping their text. Recordings without text stay,
+    /// so they can still be transcribed.
+    pub fn free_up_space(&self, before_ms: i64) {
+        let ids: Vec<i64> = self
+            .history
+            .borrow()
+            .iter()
+            .filter(|e| e.text.is_some() && e.at_ms < before_ms)
+            .filter(|e| self.transcribing() != Some(e.at_ms))
+            .map(|e| e.at_ms)
+            .collect();
+        for at_ms in ids {
+            if let Err(e) = history::delete_recording(at_ms) {
+                self.report(format!("Couldn't delete a recording: {e}"));
+                break;
+            }
+        }
+        self.history_changed();
+    }
+
     /// Copies an entry's recording to a WAV file.
     pub fn export_recording(&self, at_ms: i64, to: &std::path::Path) -> anyhow::Result<()> {
         let from = history::recording(at_ms)

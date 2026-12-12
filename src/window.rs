@@ -118,12 +118,20 @@ pub fn build(app: &adw::Application, controller: &Rc<Controller>) -> adw::Applic
     window
 }
 
+/// Recordings over this many bytes get a warning: about 40 hours.
+const SPACE_WARNING: u64 = 5_000_000_000;
+
 /// Past dictations, newest first, grouped by day: each one's text, or its
 /// recording to transcribe again if it wasn't transcribed.
 struct HistoryPage {
     widget: gtk::Box,
     /// Shown when history is off but old entries are still kept.
     banner: adw::Banner,
+    /// Shown when recordings take more than [`SPACE_WARNING`].
+    space_banner: adw::Banner,
+    /// The space recordings take, with a button to free it up.
+    space: adw::PreferencesGroup,
+    space_row: adw::ActionRow,
     /// "empty" or "list".
     content: gtk::Stack,
     empty: adw::StatusPage,
@@ -161,12 +169,26 @@ impl HistoryPage {
             .vexpand(true)
             .build();
         empty.set_child(Some(&turn_on));
+        let space_banner = adw::Banner::builder().button_label("Free up space").build();
+        let space_row = adw::ActionRow::builder()
+            .title("Recordings")
+            .css_classes(["property"])
+            .build();
+        let free_up = gtk::Button::builder()
+            .label("Free up space")
+            .valign(gtk::Align::Center)
+            .build();
+        space_row.add_suffix(&free_up);
+        let space = adw::PreferencesGroup::new();
+        space.add(&space_row);
         let list = adw::PreferencesPage::new();
+        list.add(&space);
         let content = gtk::Stack::builder().vexpand(true).build();
         content.add_named(&empty, Some("empty"));
         content.add_named(&list, Some("list"));
         let widget = gtk::Box::new(gtk::Orientation::Vertical, 0);
         widget.append(&banner);
+        widget.append(&space_banner);
         widget.append(&content);
         let clear = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
@@ -177,6 +199,9 @@ impl HistoryPage {
         let page = Rc::new(Self {
             widget,
             banner,
+            space_banner,
+            space,
+            space_row,
             content,
             empty,
             turn_on,
@@ -203,6 +228,19 @@ impl HistoryPage {
             move |_| turn_on()
         });
         page.turn_on.connect_clicked(move |_| turn_on());
+        let free_up_space = {
+            let page = Rc::downgrade(&page);
+            move || {
+                if let Some(page) = page.upgrade() {
+                    page.confirm_free_up_space();
+                }
+            }
+        };
+        page.space_banner.connect_button_clicked({
+            let free_up_space = free_up_space.clone();
+            move |_| free_up_space()
+        });
+        free_up.connect_clicked(move |_| free_up_space());
         page.clear.connect_clicked({
             let page = Rc::downgrade(&page);
             move |_| {
@@ -235,6 +273,14 @@ impl HistoryPage {
         self.has_entries.set(!entries.is_empty());
         self.update_clear();
         self.banner.set_revealed(!enabled && !entries.is_empty());
+        let size = controller.recordings_size();
+        let size_text = glib::format_size(size);
+        self.space.set_visible(size > 0);
+        self.space_row.set_subtitle(&size_text);
+        self.space_banner.set_title(&format!(
+            "Recordings are using {size_text}. Free up space by deleting old ones."
+        ));
+        self.space_banner.set_revealed(size > SPACE_WARNING);
 
         for group in self.groups.borrow_mut().drain(..) {
             self.list.remove(&group);
@@ -419,6 +465,42 @@ impl HistoryPage {
                 this.toasts.add_toast(adw::Toast::new(&message));
             },
         );
+    }
+
+    fn confirm_free_up_space(&self) {
+        let dialog = adw::AlertDialog::builder()
+            .heading("Delete recordings?")
+            .body(
+                "Dictations keep their text, but can't be transcribed again or saved \
+                 as audio. Recordings that weren't transcribed are kept.",
+            )
+            .close_response("cancel")
+            .default_response("cancel")
+            .build();
+        dialog.add_responses(&[
+            ("cancel", "Cancel"),
+            ("old", "Older than a month"),
+            ("all", "All"),
+        ]);
+        dialog.set_response_appearance("old", adw::ResponseAppearance::Destructive);
+        dialog.set_response_appearance("all", adw::ResponseAppearance::Destructive);
+        dialog.connect_response(None, {
+            let weak = self.controller.clone();
+            move |_, response| {
+                let before_ms = match response {
+                    "old" => glib::DateTime::now_utc()
+                        .and_then(|now| now.add_months(-1))
+                        .map(|at| at.to_unix() * 1000)
+                        .unwrap_or(i64::MIN),
+                    "all" => i64::MAX,
+                    _ => return,
+                };
+                if let Some(c) = weak.upgrade() {
+                    c.free_up_space(before_ms);
+                }
+            }
+        });
+        dialog.present(self.window.upgrade().as_ref());
     }
 
     fn confirm_clear(&self) {
