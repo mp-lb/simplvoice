@@ -23,16 +23,19 @@ pub fn run(background: bool) -> ExitCode {
 
     app.connect_startup({
         let controller = controller.clone();
-        move |app| match Controller::new(app) {
-            Ok(c) => {
-                add_actions(app, &c);
-                // Keep running with no window open.
-                std::mem::forget(app.hold());
-                let _ = controller.set(c);
-            }
-            Err(e) => {
-                eprintln!("simplvoice: {e}");
-                app.quit();
+        move |app| {
+            gtk::Window::set_default_icon_name(APP_ID);
+            match Controller::new(app) {
+                Ok(c) => {
+                    add_actions(app, &c);
+                    // Keep running with no window open.
+                    std::mem::forget(app.hold());
+                    let _ = controller.set(c);
+                }
+                Err(e) => {
+                    eprintln!("simplvoice: {e}");
+                    app.quit();
+                }
             }
         }
     });

@@ -26,8 +26,9 @@ pub fn set(enabled: bool) -> anyhow::Result<()> {
     std::fs::write(
         path,
         format!(
-            "[Desktop Entry]\nType=Application\nName=simplvoice\nComment=Local voice dictation\nExec={} --background\nIcon=audio-input-microphone\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n",
-            exe.display()
+            "[Desktop Entry]\nType=Application\nName=simplvoice\nComment=Local voice dictation\nExec={} --background\nIcon={}\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n",
+            exe.display(),
+            crate::APP_ID,
         ),
     )?;
     Ok(())
