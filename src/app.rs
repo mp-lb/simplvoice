@@ -99,6 +99,14 @@ enum State {
     Transcribing,
 }
 
+/// The history entry a transcription is for.
+#[derive(Clone, Copy)]
+struct Job {
+    at_ms: i64,
+    /// A new dictation, rather than a recording transcribed again.
+    fresh: bool,
+}
+
 #[derive(Clone, PartialEq)]
 pub enum ModelStatus {
     Missing,
@@ -146,6 +154,8 @@ pub struct Controller {
     keys: RefCell<HashMap<&'static str, String>>,
     /// Set when a dictation is cancelled while it's being transcribed.
     discard_result: Cell<bool>,
+    /// The history entry being transcribed, if history is on.
+    job: Cell<Option<Job>>,
     window: RefCell<glib::WeakRef<adw::ApplicationWindow>>,
     listener: RefCell<Option<Box<dyn Fn()>>>,
     errors: RefCell<Vec<String>>,
@@ -176,6 +186,7 @@ impl Controller {
             cloud_tx,
             keys: RefCell::new(keys),
             discard_result: Cell::new(false),
+            job: Cell::new(None),
             window: RefCell::default(),
             listener: RefCell::default(),
             errors: RefCell::default(),
@@ -390,13 +401,30 @@ impl Controller {
         self.history_rev.get()
     }
 
+    /// The history entry being transcribed now, if any.
+    pub fn transcribing(&self) -> Option<i64> {
+        self.job.get().map(|job| job.at_ms)
+    }
+
     pub fn delete_history_entry(&self, at_ms: i64) {
+        if self.transcribing() == Some(at_ms) {
+            self.cancel();
+        }
         self.history.borrow_mut().retain(|e| e.at_ms != at_ms);
+        if let Err(e) = history::delete_recording(at_ms) {
+            self.report(format!("Couldn't delete the recording: {e}"));
+        }
         self.save_history();
     }
 
     pub fn clear_history(&self) {
+        if self.job.get().is_some() {
+            self.cancel();
+        }
         self.history.borrow_mut().clear();
+        if let Err(e) = history::delete_recordings() {
+            self.report(format!("Couldn't delete the recordings: {e}"));
+        }
         self.save_history();
     }
 
@@ -407,16 +435,46 @@ impl Controller {
         self.history_changed();
     }
 
-    fn remember(&self, text: &str) {
+    pub fn has_recording(&self, at_ms: i64) -> bool {
+        history::recording(at_ms).is_some()
+    }
+
+    /// Copies an entry's recording to a WAV file.
+    pub fn export_recording(&self, at_ms: i64, to: &std::path::Path) -> anyhow::Result<()> {
+        let from = history::recording(at_ms)
+            .ok_or_else(|| anyhow::anyhow!("its recording wasn't kept"))?;
+        std::fs::copy(from, to)?;
+        Ok(())
+    }
+
+    /// Keeps a new dictation's recording and adds it to history, not yet
+    /// transcribed. Returns its id, or nothing if history is off.
+    fn record(&self, samples: &[f32]) -> Option<i64> {
         if !self.history_enabled() {
-            return;
+            return None;
         }
-        let entry = Entry::new(text.to_string());
-        if let Err(e) = history::append(&entry) {
+        let entry = Entry::new();
+        let saved =
+            history::save_recording(entry.at_ms, samples).and_then(|()| history::append(&entry));
+        if let Err(e) = saved {
             self.report(format!("Couldn't save history: {e}"));
         }
+        let at_ms = entry.at_ms;
         self.history.borrow_mut().push(entry);
         self.history_changed();
+        Some(at_ms)
+    }
+
+    fn update_entry(&self, at_ms: i64, change: impl FnOnce(&mut Entry)) {
+        if let Some(entry) = self
+            .history
+            .borrow_mut()
+            .iter_mut()
+            .find(|e| e.at_ms == at_ms)
+        {
+            change(entry);
+        }
+        self.save_history();
     }
 
     fn history_changed(&self) {
@@ -544,7 +602,6 @@ impl Controller {
         }
         match Recorder::start(self.runtime.level_sender()) {
             Ok(recorder) => {
-                self.discard_result.set(false);
                 *self.state.borrow_mut() = State::Recording(recorder);
                 self.runtime.set_state("recording");
             }
@@ -561,6 +618,41 @@ impl Controller {
             return;
         };
         let samples = recorder.finish();
+        let job = self
+            .record(&samples)
+            .map(|at_ms| Job { at_ms, fresh: true });
+        self.transcribe(samples, job);
+    }
+
+    /// Transcribes a recording in history again, and copies the text.
+    pub fn retranscribe(&self, at_ms: i64) {
+        if !matches!(*self.state.borrow(), State::Idle) {
+            return self.report("Wait for the current dictation to finish".into());
+        }
+        if *self.model_status.borrow() != ModelStatus::Ready {
+            return self.report(self.status_text());
+        }
+        match history::load_recording(at_ms) {
+            Ok(samples) => {
+                *self.state.borrow_mut() = State::Transcribing;
+                self.transcribe(
+                    samples,
+                    Some(Job {
+                        at_ms,
+                        fresh: false,
+                    }),
+                );
+            }
+            Err(e) => self.report(format!("Couldn't transcribe it again: {e}")),
+        }
+    }
+
+    fn transcribe(&self, samples: Vec<f32>, job: Option<Job>) {
+        self.discard_result.set(false);
+        self.job.set(job);
+        if job.is_some() {
+            self.history_changed();
+        }
         let hints = dictionary::hints(&self.dictionary.borrow());
         match self.transcriber() {
             Some(transcriber) => {
@@ -585,6 +677,12 @@ impl Controller {
                 // Transcribing can't be interrupted; drop its result instead.
                 self.discard_result.set(true);
                 *self.state.borrow_mut() = State::Transcribing;
+                // A cancelled dictation isn't kept; a recording transcribed
+                // again stays as it was.
+                if let Some(Job { at_ms, fresh: true }) = self.job.take() {
+                    self.delete_history_entry(at_ms);
+                }
+                self.history_changed();
                 return;
             }
             State::Idle => return,
@@ -652,6 +750,9 @@ impl Controller {
 
     fn finish(&self) {
         self.discard_result.set(false);
+        if self.job.take().is_some() {
+            self.history_changed();
+        }
         *self.state.borrow_mut() = State::Idle;
         self.runtime.set_state("idle");
     }
@@ -660,9 +761,24 @@ impl Controller {
         let outcome = match result
             .map(|text| dictionary::apply(&output::clean(&text), &self.dictionary.borrow()))
         {
-            Ok(text) if text.is_empty() => "no_speech",
+            Ok(text) if text.is_empty() => {
+                match self.job.get() {
+                    // Nothing said: don't keep it.
+                    Some(Job { at_ms, fresh: true }) => self.delete_history_entry(at_ms),
+                    Some(Job { at_ms, .. }) => self.update_entry(at_ms, |entry| {
+                        entry.error = Some("No speech heard".into());
+                    }),
+                    None => {}
+                }
+                "no_speech"
+            }
             Ok(text) => {
-                self.remember(&text);
+                if let Some(job) = self.job.get() {
+                    self.update_entry(job.at_ms, |entry| {
+                        entry.text = Some(text.clone());
+                        entry.error = None;
+                    });
+                }
                 match output::copy(&text) {
                     Ok(()) => "ok",
                     Err(e) => {
@@ -672,6 +788,9 @@ impl Controller {
                 }
             }
             Err(e) => {
+                if let Some(job) = self.job.get() {
+                    self.update_entry(job.at_ms, |entry| entry.error = Some(e.clone()));
+                }
                 self.report(format!("Couldn't transcribe: {e}"));
                 "error"
             }

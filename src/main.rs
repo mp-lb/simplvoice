@@ -13,6 +13,7 @@ mod remote;
 mod runtime;
 mod secrets;
 mod shortcut;
+mod wav;
 mod window;
 
 use std::process::ExitCode;

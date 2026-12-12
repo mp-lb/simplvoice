@@ -38,7 +38,7 @@ pub enum Transcriber {
 impl Transcriber {
     /// Transcribes 16 kHz mono samples. `hints` lists words to expect.
     pub fn transcribe(&self, samples: &[f32], hints: Option<&str>) -> anyhow::Result<String> {
-        let audio = wav(samples, crate::recorder::TARGET_RATE);
+        let audio = crate::wav::encode(samples, crate::recorder::TARGET_RATE);
         match self {
             Self::OpenRouter { key, model } => {
                 let mut prompt = "Transcribe this audio exactly as spoken, with punctuation. \
@@ -183,42 +183,5 @@ fn text_at(body: &Value, pointer: &str) -> anyhow::Result<String> {
         Some(Value::String(text)) => Ok(text.clone()),
         Some(Value::Null) => Ok(String::new()),
         _ => anyhow::bail!("unexpected response: no {pointer}"),
-    }
-}
-
-/// 16-bit PCM WAV.
-fn wav(samples: &[f32], rate: u32) -> Vec<u8> {
-    let data_len = (samples.len() * 2) as u32;
-    let mut out = Vec::with_capacity(44 + data_len as usize);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data_len).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    out.extend_from_slice(&1u16.to_le_bytes()); // mono
-    out.extend_from_slice(&rate.to_le_bytes());
-    out.extend_from_slice(&(rate * 2).to_le_bytes());
-    out.extend_from_slice(&2u16.to_le_bytes());
-    out.extend_from_slice(&16u16.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data_len.to_le_bytes());
-    for sample in samples {
-        let value = (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
-        out.extend_from_slice(&value.to_le_bytes());
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::wav;
-
-    #[test]
-    fn wav_has_header_and_samples() {
-        let bytes = wav(&[0.0, 1.0, -1.0], 16_000);
-        assert_eq!(bytes.len(), 44 + 6);
-        assert_eq!(&bytes[..4], b"RIFF");
-        assert_eq!(&bytes[44..46], &0i16.to_le_bytes());
-        assert_eq!(&bytes[46..48], &i16::MAX.to_le_bytes());
     }
 }

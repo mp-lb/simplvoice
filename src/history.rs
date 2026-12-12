@@ -1,33 +1,93 @@
-//! Past dictations, kept on this computer in
+//! Past dictations, kept on this computer: each one's recording in
+//! ~/.local/share/simplvoice/recordings/<at_ms>.wav, and the list in
 //! ~/.local/share/simplvoice/history.jsonl, one JSON object per line, oldest
-//! first. Turned on and off in the settings.
+//! first. An entry is written when recording stops and gets its text once
+//! it's transcribed, so a dictation that fails or is interrupted keeps its
+//! recording to transcribe again. Turned on and off in the settings.
 
 use serde::{Deserialize, Serialize};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     /// When it was dictated, in milliseconds since the Unix epoch. Also the
-    /// entry's id.
+    /// entry's id and its recording's name.
     pub at_ms: i64,
-    pub text: String,
+    /// The transcript, once there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Why the last transcription failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 impl Entry {
-    pub fn new(text: String) -> Self {
+    /// A dictation that hasn't been transcribed yet.
+    pub fn new() -> Self {
         let at_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
-        Self { at_ms, text }
+        Self {
+            at_ms,
+            text: None,
+            error: None,
+        }
     }
 }
 
+fn dir() -> PathBuf {
+    gtk::glib::user_data_dir().join("simplvoice")
+}
+
 fn path() -> PathBuf {
-    gtk::glib::user_data_dir()
-        .join("simplvoice")
-        .join("history.jsonl")
+    dir().join("history.jsonl")
+}
+
+fn recordings() -> PathBuf {
+    dir().join("recordings")
+}
+
+/// Where an entry's recording is, if it was kept.
+pub fn recording(at_ms: i64) -> Option<PathBuf> {
+    Some(recordings().join(format!("{at_ms}.wav"))).filter(|p| p.exists())
+}
+
+pub fn save_recording(at_ms: i64, samples: &[f32]) -> anyhow::Result<()> {
+    std::fs::create_dir_all(recordings())?;
+    let audio = crate::wav::encode(samples, crate::recorder::TARGET_RATE);
+    std::fs::write(recordings().join(format!("{at_ms}.wav")), audio)?;
+    Ok(())
+}
+
+/// An entry's recording as 16 kHz samples, ready to transcribe again.
+pub fn load_recording(at_ms: i64) -> anyhow::Result<Vec<f32>> {
+    let path = recording(at_ms).ok_or_else(|| anyhow::anyhow!("its recording wasn't kept"))?;
+    let (samples, rate) = crate::wav::decode(&std::fs::read(path)?)?;
+    anyhow::ensure!(
+        rate == crate::recorder::TARGET_RATE,
+        "its recording is {rate} Hz"
+    );
+    Ok(samples)
+}
+
+fn remove(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+pub fn delete_recording(at_ms: i64) -> anyhow::Result<()> {
+    Ok(remove(&recordings().join(format!("{at_ms}.wav")))?)
+}
+
+pub fn delete_recordings() -> anyhow::Result<()> {
+    match std::fs::remove_dir_all(recordings()) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
 }
 
 /// All entries, oldest first. Unreadable lines are skipped.
@@ -61,14 +121,11 @@ pub fn append(entry: &Entry) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Replaces the whole file, for deletes.
+/// Replaces the whole file, for changes and deletes.
 pub fn save(entries: &[Entry]) -> anyhow::Result<()> {
     let path = path();
     if entries.is_empty() {
-        match std::fs::remove_file(&path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-            _ => return Ok(()),
-        }
+        return Ok(remove(&path)?);
     }
     std::fs::create_dir_all(path.parent().unwrap())?;
     let mut text = String::new();
@@ -88,10 +145,10 @@ mod tests {
 
     #[test]
     fn parses_lines_and_skips_bad_ones() {
-        let text =
-            "{\"at_ms\":1,\"text\":\"Hello.\"}\nnot json\n\n{\"at_ms\":2,\"text\":\"Bye.\"}\n";
+        let text = "{\"at_ms\":1,\"text\":\"Hello.\"}\nnot json\n\n{\"at_ms\":2}\n";
         let entries = parse(text);
         assert_eq!(entries.len(), 2);
-        assert_eq!(entries[1].text, "Bye.");
+        assert_eq!(entries[0].text.as_deref(), Some("Hello."));
+        assert_eq!(entries[1].text, None);
     }
 }

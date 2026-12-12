@@ -1,4 +1,4 @@
-//! The window: a History tab with past dictations, a Dictionary tab with
+//! The window: a History tab with past dictations and their recordings, a Dictionary tab with
 //! words to replace, and a Settings tab to check it's running, pick a model
 //! (local or cloud), set up cleanup and cloud keys, a shortcut, and start at
 //! login.
@@ -118,7 +118,8 @@ pub fn build(app: &adw::Application, controller: &Rc<Controller>) -> adw::Applic
     window
 }
 
-/// Past dictations, newest first, grouped by day.
+/// Past dictations, newest first, grouped by day: each one's text, or its
+/// recording to transcribe again if it wasn't transcribed.
 struct HistoryPage {
     widget: gtk::Box,
     /// Shown when history is off but old entries are still kept.
@@ -278,48 +279,146 @@ impl HistoryPage {
                 .format(if twelve_hour { "%-l:%M %p" } else { "%H:%M" })
                 .map(|t| t.to_string())
                 .unwrap_or_default();
-            group.as_ref().unwrap().add(&self.row(entry, &time));
+            group
+                .as_ref()
+                .unwrap()
+                .add(&self.row(controller, entry, &time));
         }
     }
 
-    fn row(self: &Rc<Self>, entry: &Entry, time: &str) -> adw::ActionRow {
+    fn row(self: &Rc<Self>, controller: &Controller, entry: &Entry, time: &str) -> adw::ActionRow {
+        let at_ms = entry.at_ms;
+        let transcribing = controller.transcribing() == Some(at_ms);
+        let has_recording = controller.has_recording(at_ms);
+        let subtitle = match (&entry.text, &entry.error) {
+            _ if transcribing => "Transcribing…".to_string(),
+            (Some(text), _) => text.clone(),
+            (None, Some(error)) => format!("Couldn't transcribe: {error}"),
+            (None, None) => "Not transcribed".to_string(),
+        };
         let row = adw::ActionRow::builder()
             .title(time)
-            .subtitle(&entry.text)
+            .subtitle(&subtitle)
             .use_markup(false)
-            .subtitle_selectable(true)
+            .subtitle_selectable(entry.text.is_some() && !transcribing)
             .css_classes(["property"])
             .build();
-        let copy = gtk::Button::builder()
-            .icon_name("edit-copy-symbolic")
-            .valign(gtk::Align::Center)
-            .tooltip_text("Copy")
-            .css_classes(["flat"])
-            .build();
-        copy.connect_clicked({
-            let (text, toasts) = (entry.text.clone(), self.toasts.clone());
-            move |button| {
-                button.clipboard().set_text(&text);
-                toasts.add_toast(adw::Toast::new("Copied"));
-            }
-        });
-        let delete = gtk::Button::builder()
-            .icon_name("user-trash-symbolic")
-            .valign(gtk::Align::Center)
-            .tooltip_text("Delete")
-            .css_classes(["flat"])
-            .build();
-        delete.connect_clicked({
-            let (weak, at_ms) = (self.controller.clone(), entry.at_ms);
-            move |_| {
-                if let Some(c) = weak.upgrade() {
-                    c.delete_history_entry(at_ms);
+
+        let actions = gio::SimpleActionGroup::new();
+        let action = |name: &str, enabled: bool, run: fn(&Rc<Self>, i64)| {
+            let action = gio::SimpleAction::new(name, None);
+            action.set_enabled(enabled);
+            let this = Rc::downgrade(self);
+            action.connect_activate(move |_, _| {
+                if let Some(this) = this.upgrade() {
+                    run(&this, at_ms);
                 }
+            });
+            actions.add_action(&action);
+        };
+        action(
+            "retranscribe",
+            has_recording && !transcribing,
+            |this, at_ms| {
+                if let Some(c) = this.controller.upgrade() {
+                    c.retranscribe(at_ms);
+                }
+            },
+        );
+        action("save", has_recording, Self::save_recording);
+        action("delete", true, |this, at_ms| {
+            if let Some(c) = this.controller.upgrade() {
+                c.delete_history_entry(at_ms);
             }
         });
-        row.add_suffix(&copy);
-        row.add_suffix(&delete);
+        row.insert_action_group("entry", Some(&actions));
+
+        if transcribing {
+            row.add_suffix(&adw::Spinner::new());
+        } else if let Some(text) = &entry.text {
+            let copy = gtk::Button::builder()
+                .icon_name("edit-copy-symbolic")
+                .valign(gtk::Align::Center)
+                .tooltip_text("Copy")
+                .css_classes(["flat"])
+                .build();
+            copy.connect_clicked({
+                let (text, toasts) = (text.clone(), self.toasts.clone());
+                move |button| {
+                    button.clipboard().set_text(&text);
+                    toasts.add_toast(adw::Toast::new("Copied"));
+                }
+            });
+            row.add_suffix(&copy);
+        } else if has_recording {
+            row.add_suffix(
+                &gtk::Button::builder()
+                    .icon_name("view-refresh-symbolic")
+                    .valign(gtk::Align::Center)
+                    .tooltip_text("Transcribe")
+                    .action_name("entry.retranscribe")
+                    .css_classes(["flat"])
+                    .build(),
+            );
+        }
+
+        let menu = gio::Menu::new();
+        let transcribe_label = if entry.text.is_some() {
+            "Transcribe again"
+        } else {
+            "Transcribe"
+        };
+        menu.append(Some(transcribe_label), Some("entry.retranscribe"));
+        menu.append(Some("Save recording…"), Some("entry.save"));
+        menu.append(Some("Delete"), Some("entry.delete"));
+        row.add_suffix(
+            &gtk::MenuButton::builder()
+                .icon_name("view-more-symbolic")
+                .valign(gtk::Align::Center)
+                .tooltip_text("More")
+                .menu_model(&menu)
+                .css_classes(["flat"])
+                .build(),
+        );
         row
+    }
+
+    fn save_recording(self: &Rc<Self>, at_ms: i64) {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("WAV audio"));
+        filter.add_mime_type("audio/wav");
+        filter.add_suffix("wav");
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let name = glib::DateTime::from_unix_local(at_ms / 1000)
+            .and_then(|at| at.format("simplvoice %Y-%m-%d %H.%M.%S.wav"))
+            .map(|name| name.to_string())
+            .unwrap_or_else(|_| format!("simplvoice {at_ms}.wav"));
+        let dialog = gtk::FileDialog::builder()
+            .title("Save recording")
+            .modal(true)
+            .initial_name(name)
+            .filters(&filters)
+            .default_filter(&filter)
+            .build();
+        let this = Rc::downgrade(self);
+        dialog.save(
+            self.window.upgrade().as_ref(),
+            gio::Cancellable::NONE,
+            move |file| {
+                let (Some(this), Ok(file)) = (this.upgrade(), file) else {
+                    return; // Closed, or cancelled.
+                };
+                let (Some(c), Some(path)) = (this.controller.upgrade(), file.path()) else {
+                    return;
+                };
+                let message = match c.export_recording(at_ms, &path) {
+                    Ok(()) => "Saved the recording".to_string(),
+                    Err(e) => format!("Couldn't save the recording: {e}"),
+                };
+                this.toasts.add_toast(adw::Toast::new(&message));
+            },
+        );
     }
 
     fn confirm_clear(&self) {

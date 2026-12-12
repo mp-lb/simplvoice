@@ -22,7 +22,7 @@ This puts `simplvoice` in `~/.local/bin` and a launcher in the app grid. Rerun i
 
 Then open **simplvoice** from the app grid, download a model, pick a shortcut, turn on the recording bubble and close the window. simplvoice keeps running in the background.
 
-The window opens on **History**: past dictations, newest first, to copy again or delete. History is on by default and stays on this computer; turn it off under **Settings**.
+The window opens on **History**: past dictations, newest first, to copy again or delete. Each one keeps its recording, so you can transcribe it again (say, with a better model), save it as a WAV file, or, if transcription failed or was interrupted, transcribe it then. History is on by default and stays on this computer; turn it off under **Settings**.
 
 **Dictionary** fixes words the model gets wrong. Add a word to fix its spelling and capitals ("ArcNet"), a replacement for what the model writes instead ("Arknet" → "ArcNet"), or a snippet to insert text exactly by voice ("my email address" → your email). Matches are whole words and ignore case, on every model. Whisper models also get the words as hints while they listen, so they recognise them in the first place; Parakeet can't take hints. Import and export it as JSON from the ⋮ menu: an array of `{"word": "..."}`, `{"from": "...", "to": "..."}` and `{"from": "...", "to": "...", "snippet": true}`. Importing adds to what's there and replaces entries for the same word.
 
@@ -48,7 +48,7 @@ The shortcut is a GNOME custom shortcut that runs `simplvoice toggle`. `toggle` 
 
 Parakeet runs on ONNX Runtime, whose GPU path needs CUDA (the proprietary NVIDIA driver). On the CPU it's as fast as Whisper small on the GPU, so it doesn't need one. Whisper runs on whisper.cpp's Vulkan backend, which works with Mesa's NVK driver.
 
-Models live in `~/.local/share/simplvoice/models/<id>/`, settings in `~/.config/simplvoice/config.toml` (API keys in GNOME Keyring), the dictionary in `~/.config/simplvoice/dictionary.json`, history in `~/.local/share/simplvoice/history.jsonl`.
+Models live in `~/.local/share/simplvoice/models/<id>/`, settings in `~/.config/simplvoice/config.toml` (API keys in GNOME Keyring), the dictionary in `~/.config/simplvoice/dictionary.json`, history in `~/.local/share/simplvoice/history.jsonl` with its recordings (16 kHz WAV, about 2 MB a minute) in `~/.local/share/simplvoice/recordings/`.
 
 ## Cloud models and cleanup
 
