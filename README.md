@@ -61,7 +61,7 @@ Everything runs locally unless you choose otherwise. Under **Settings → Cloud 
 
 ## How it works
 
-- One binary, built with [Tauri](https://tauri.app): Rust underneath, and a window drawn with web tech (React, in `ui/`). The running instance stays open with no window, so the model stays loaded; closing the window frees its memory. `toggle`, `stop`, `cancel` and `quit` send a line to it on `$XDG_RUNTIME_DIR/simplvoice/control.sock`.
+- One binary, built with [Tauri](https://tauri.app): Rust underneath, and a window drawn with web tech (React, Tailwind and shadcn/ui, in `ui/`). The running instance stays open with no window, so the model stays loaded; closing the window frees its memory. `toggle`, `stop`, `cancel` and `quit` send a line to it on `$XDG_RUNTIME_DIR/simplvoice/control.sock`.
 - `src/dictation/` is dictation itself (recording, models, transcription, history, the dictionary), and knows nothing about the desktop. `src/platform/` is what each desktop does its own way: the clipboard, API keys, the shortcut, the bubble and start at login. Only GNOME on Wayland so far.
 - Speech recognition comes from [transcribe-rs](https://crates.io/crates/transcribe-rs), on a worker thread.
 - `$XDG_RUNTIME_DIR/simplvoice/` also holds `state`, `outcome.json` and `audio.sock` (level frames at 100 Hz).

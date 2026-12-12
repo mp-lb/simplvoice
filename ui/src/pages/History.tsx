@@ -1,138 +1,135 @@
 // Past dictations, newest first, grouped by day: each one's text, or its
 // recording to transcribe again if it wasn't transcribed.
 
+import { ArrowClockwiseIcon, CopyIcon, DotsThreeVerticalIcon, TrashIcon } from "@phosphor-icons/react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Confirm, IconButton, Row, Section } from "@/components/layout";
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Spinner } from "@/components/ui/spinner";
 import { api, formatSize, message, type Config, type History, type HistoryEntry } from "../api";
-import { Banner, Button, Dialog, Group, MenuButton, Row, Spinner, useDialog, useToast } from "../widgets";
 
 /** Recordings over this many bytes get a warning: about 40 hours. */
 const SPACE_WARNING = 5_000_000_000;
 
 export function HistoryPage({ history, config }: { history: History; config: Config }) {
-  const toast = useToast();
-  const dialog = useDialog();
   const twelveHour = useTwelveHourClock();
+  const [confirming, setConfirming] = useState<"free" | "clear" | null>(null);
   const { enabled, entries, recordings_size: size } = history;
   const turnOn = () => void api.setConfig({ ...config, history: true });
-
-  const confirmFreeUpSpace = () =>
-    dialog(
-      <Dialog
-        heading="Delete recordings?"
-        body="Dictations keep their text, but can't be transcribed again or saved as audio. Recordings that weren't transcribed are kept."
-        responses={[
-          { id: "cancel", label: "Cancel" },
-          { id: "old", label: "Older than a month", kind: "destructive" },
-          { id: "all", label: "All", kind: "destructive" },
-        ]}
-        defaultResponse="cancel"
-        onResponse={(response) => {
-          dialog(null);
-          if (response === "old") {
-            const monthAgo = new Date();
-            monthAgo.setMonth(monthAgo.getMonth() - 1);
-            void api.freeUpSpace(monthAgo.getTime());
-          } else if (response === "all") {
-            void api.freeUpSpace(Number.MAX_SAFE_INTEGER);
-          }
-        }}
-      />,
-    );
-
-  const confirmClear = () =>
-    dialog(
-      <Dialog
-        heading="Clear history?"
-        body="This deletes every dictation saved on this computer."
-        responses={[
-          { id: "cancel", label: "Cancel" },
-          { id: "clear", label: "Clear", kind: "destructive" },
-        ]}
-        defaultResponse="cancel"
-        onResponse={(response) => {
-          dialog(null);
-          if (response === "clear") void api.clearHistory();
-        }}
-      />,
-    );
+  const freeUpSpace = () => setConfirming("free");
 
   return (
     <>
       {!enabled && entries.length > 0 && (
-        <Banner title="History is off. New dictations aren't saved." button="Turn on" onClick={turnOn} />
+        <Alert>
+          <AlertDescription>History is off. New dictations aren't saved.</AlertDescription>
+          <AlertAction>
+            <Button size="sm" onClick={turnOn}>
+              Turn on
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
       {size > SPACE_WARNING && (
-        <Banner
-          title={`Recordings are using ${formatSize(size)}. Free up space by deleting old ones.`}
-          button="Free up space"
-          onClick={confirmFreeUpSpace}
-        />
+        <Alert>
+          <AlertDescription>
+            Recordings are using {formatSize(size)}. Free up space by deleting old ones.
+          </AlertDescription>
+          <AlertAction>
+            <Button size="sm" onClick={freeUpSpace}>
+              Free up space
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
       {entries.length === 0 ? (
-        <div className="status-page">
-          <h1>{enabled ? "No dictations yet" : "History is off"}</h1>
-          <p>
+        <div className="flex flex-col items-center gap-3 py-24 text-center">
+          <h1 className="text-sm font-semibold">{enabled ? "No dictations yet" : "History is off"}</h1>
+          <p className="max-w-sm text-xs text-muted-foreground">
             {enabled
               ? "Press your shortcut, speak, and press it again. What you say shows up here."
               : "Turn it on to keep what you dictate on this computer."}
           </p>
-          {!enabled && (
-            <Button kind="pill" onClick={turnOn}>
-              Turn on history
-            </Button>
-          )}
+          {!enabled && <Button onClick={turnOn}>Turn on history</Button>}
         </div>
       ) : (
-        <div className="page">
-          <Group>
-            {size > 0 && (
-              <Row
-                property
-                title="Recordings"
-                subtitle={formatSize(size)}
-                suffix={<Button onClick={confirmFreeUpSpace}>Free up space</Button>}
-              />
-            )}
+        <>
+          <Section>
             <Row
-              title="Clear history"
-              subtitle="Delete every dictation"
-              suffix={<Button icon="trash" tooltip="Clear history" flat onClick={confirmClear} />}
+              title="Recordings"
+              subtitle={size > 0 ? formatSize(size) : "None kept"}
+              actions={
+                <>
+                  {size > 0 && (
+                    <Button variant="outline" size="sm" onClick={freeUpSpace}>
+                      Free up space
+                    </Button>
+                  )}
+                  <Button variant="outline" size="sm" onClick={() => setConfirming("clear")}>
+                    Clear history
+                  </Button>
+                </>
+              }
             />
-          </Group>
+          </Section>
           {byDay(entries).map(([day, dayEntries]) => (
-            <Group key={day} title={day}>
+            <Section key={day} title={day}>
               {dayEntries.map((entry) => (
                 <EntryRow
                   key={entry.at_ms}
                   entry={entry}
                   transcribing={history.transcribing === entry.at_ms}
                   twelveHour={twelveHour}
-                  onCopied={() => toast("Copied")}
-                  onError={(e) => toast(message(e))}
                 />
               ))}
-            </Group>
+            </Section>
           ))}
-        </div>
+        </>
       )}
+      <Confirm
+        open={confirming === "free"}
+        onOpenChange={(open) => !open && setConfirming(null)}
+        title="Delete recordings?"
+        description="Dictations keep their text, but can't be transcribed again or saved as audio. Recordings that weren't transcribed are kept."
+        actions={[
+          [
+            "Older than a month",
+            () => {
+              const monthAgo = new Date();
+              monthAgo.setMonth(monthAgo.getMonth() - 1);
+              void api.freeUpSpace(monthAgo.getTime());
+            },
+          ],
+          ["All", () => void api.freeUpSpace(Number.MAX_SAFE_INTEGER)],
+        ]}
+      />
+      <Confirm
+        open={confirming === "clear"}
+        onOpenChange={(open) => !open && setConfirming(null)}
+        title="Clear history?"
+        description="This deletes every dictation saved on this computer."
+        actions={[["Clear", () => void api.clearHistory()]]}
+      />
     </>
   );
 }
 
-function EntryRow(props: {
-  entry: HistoryEntry;
-  transcribing: boolean;
-  twelveHour: boolean;
-  onCopied: () => void;
-  onError: (e: unknown) => void;
-}) {
+function EntryRow(props: { entry: HistoryEntry; transcribing: boolean; twelveHour: boolean }) {
   const { entry, transcribing } = props;
-  const toast = useToast();
   const at = new Date(entry.at_ms);
+  const hasText = entry.text !== undefined;
   const subtitle = transcribing
     ? "Transcribing…"
-    : entry.text !== undefined
+    : hasText
       ? entry.text
       : entry.error !== undefined
         ? `Couldn't transcribe: ${entry.error}`
@@ -146,53 +143,64 @@ function EntryRow(props: {
       filters: [{ name: "WAV audio", extensions: ["wav"] }],
     });
     if (!path) return;
-    try {
-      await api.exportRecording(entry.at_ms, path);
-      toast("Saved the recording");
-    } catch (e) {
-      props.onError(e);
-    }
+    api.exportRecording(entry.at_ms, path).then(
+      () => toast("Saved the recording"),
+      (e) => toast.error(message(e)),
+    );
   };
 
   let action = null;
   if (transcribing) {
-    action = <Spinner />;
-  } else if (entry.text !== undefined) {
-    const text = entry.text;
+    action = <Spinner className="mx-2" />;
+  } else if (hasText) {
+    const text = entry.text!;
     action = (
-      <Button
-        flat
-        icon="copy"
-        tooltip="Copy"
-        onClick={() => api.copyText(text).then(props.onCopied, props.onError)}
-      />
+      <IconButton
+        label="Copy"
+        onClick={() => api.copyText(text).then(() => toast("Copied"), (e) => toast.error(message(e)))}
+      >
+        <CopyIcon />
+      </IconButton>
     );
   } else if (entry.has_recording) {
-    action = <Button flat icon="refresh" tooltip="Transcribe" onClick={retranscribe} />;
+    action = (
+      <IconButton label="Transcribe" onClick={retranscribe}>
+        <ArrowClockwiseIcon />
+      </IconButton>
+    );
   }
 
   return (
     <Row
-      property
-      selectable={entry.text !== undefined && !transcribing}
-      title={formatTime(at, props.twelveHour)}
-      subtitle={subtitle}
-      suffix={
+      title={<span className="text-xs text-muted-foreground">{formatTime(at, props.twelveHour)}</span>}
+      subtitle={<span className="text-sm">{subtitle}</span>}
+      selectable={hasText && !transcribing}
+      actions={
         <>
           {action}
-          <MenuButton
-            icon="more"
-            tooltip="More"
-            items={[
-              {
-                label: entry.text !== undefined ? "Transcribe again" : "Transcribe",
-                disabled: !entry.has_recording || transcribing,
-                onSelect: retranscribe,
-              },
-              { label: "Save recording…", disabled: !entry.has_recording, onSelect: saveRecording },
-              { label: "Delete", onSelect: () => void api.deleteHistoryEntry(entry.at_ms) },
-            ]}
-          />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label="More">
+                <DotsThreeVerticalIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={!entry.has_recording || transcribing} onSelect={retranscribe}>
+                <ArrowClockwiseIcon />
+                {hasText ? "Transcribe again" : "Transcribe"}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!entry.has_recording} onSelect={saveRecording}>
+                Save recording…
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => void api.deleteHistoryEntry(entry.at_ms)}
+              >
+                <TrashIcon />
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </>
       }
     />

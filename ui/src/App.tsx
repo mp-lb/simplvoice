@@ -2,33 +2,24 @@
 // a snapshot of the controller and keeps up with the events it sends.
 
 import { useEffect, useState } from "react";
-import { api, message, on, type DictionaryEntry, type History, type Snapshot, type Status } from "./api";
-import { Icon, type IconName } from "./icons";
+import { toast } from "sonner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  api,
+  message,
+  on,
+  type DictionaryEntry,
+  type History,
+  type Snapshot,
+  type Status,
+} from "./api";
 import { DictionaryPage } from "./pages/Dictionary";
 import { HistoryPage } from "./pages/History";
 import { SettingsPage } from "./pages/Settings";
-import { Overlays, useToast } from "./widgets";
-
-type Tab = "history" | "dictionary" | "settings";
-
-const TABS: [Tab, string, IconName][] = [
-  ["history", "History", "history"],
-  ["dictionary", "Dictionary", "dictionary"],
-  ["settings", "Settings", "settings"],
-];
 
 export function App() {
-  return (
-    <Overlays>
-      <Window />
-    </Overlays>
-  );
-}
-
-function Window() {
-  const toast = useToast();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [tab, setTab] = useState<Tab>("history");
+  const [tab, setTab] = useState("history");
 
   useEffect(() => {
     const stops = [
@@ -37,7 +28,7 @@ function Window() {
       on<DictionaryEntry[]>("dictionary", (dictionary) =>
         setSnapshot((s) => s && { ...s, dictionary }),
       ),
-      on<string>("error", toast),
+      on<string>("error", (error) => toast.error(error)),
     ];
     api
       .snapshot()
@@ -46,33 +37,38 @@ function Window() {
         // Without a model there's nothing to dictate with, so start in Settings.
         if (!s.status.has_model) setTab("settings");
       })
-      .catch((e) => toast(message(e)));
+      .catch((e) => toast.error(message(e)));
     return () => stops.forEach((stop) => stop());
-  }, [toast]);
+  }, []);
 
   if (!snapshot) return null;
   return (
-    <div className="window">
-      <nav className="switcher" aria-label="Pages">
-        {TABS.map(([id, label, icon]) => (
-          <button
-            key={id}
-            type="button"
-            aria-current={tab === id ? "page" : undefined}
-            onClick={() => setTab(id)}
-          >
-            <Icon name={icon} />
-            {label}
-          </button>
-        ))}
-      </nav>
+    <Tabs value={tab} onValueChange={setTab} className="flex h-full flex-col gap-0">
+      <div className="flex items-center gap-3 border-b px-3 py-2">
+        <TabsList>
+          <TabsTrigger value="history">History</TabsTrigger>
+          <TabsTrigger value="dictionary">Dictionary</TabsTrigger>
+          <TabsTrigger value="settings">Settings</TabsTrigger>
+        </TabsList>
+        <span className="ml-auto text-xs text-muted-foreground">{snapshot.status.text}</span>
+      </div>
       {/* While the Tauri rebuild is on trial, so it's never mistaken for the GTK app. */}
-      <div className="build-banner">New version, built with Tauri</div>
-      <main>
-        {tab === "history" && <HistoryPage history={snapshot.history} config={snapshot.status.config} />}
-        {tab === "dictionary" && <DictionaryPage entries={snapshot.dictionary} />}
-        {tab === "settings" && <SettingsPage status={snapshot.status} />}
-      </main>
-    </div>
+      <div className="bg-primary px-3 py-1 text-center text-xs text-primary-foreground">
+        New version, built with Tauri
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-2xl flex-col gap-6 p-4">
+          <TabsContent value="history" className="flex flex-col gap-6">
+            <HistoryPage history={snapshot.history} config={snapshot.status.config} />
+          </TabsContent>
+          <TabsContent value="dictionary" className="flex flex-col gap-6">
+            <DictionaryPage entries={snapshot.dictionary} />
+          </TabsContent>
+          <TabsContent value="settings" className="flex flex-col gap-6">
+            <SettingsPage status={snapshot.status} />
+          </TabsContent>
+        </div>
+      </div>
+    </Tabs>
   );
 }
