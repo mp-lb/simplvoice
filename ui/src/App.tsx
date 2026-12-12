@@ -66,6 +66,8 @@ function Window() {
           </button>
         ))}
       </nav>
+      {/* While the Tauri rebuild is on trial, so it's never mistaken for the GTK app. */}
+      <div className="build-banner">New version, built with Tauri</div>
       <main>
         {tab === "history" && <HistoryPage history={snapshot.history} config={snapshot.status.config} />}
         {tab === "dictionary" && <DictionaryPage entries={snapshot.dictionary} />}

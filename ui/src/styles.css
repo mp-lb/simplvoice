@@ -117,6 +117,15 @@ textarea {
   background: var(--active);
 }
 
+.build-banner {
+  padding: 4px 12px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
 main {
   flex: 1;
   overflow-y: auto;
