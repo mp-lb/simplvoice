@@ -186,8 +186,8 @@ importers:
   .:
     devDependencies:
       '@mp-lb/arcnet':
-        specifier: 0.7.61
-        version: 0.7.61
+        specifier: 0.7.64
+        version: 0.7.64
 
   apps/desktop:
     dependencies:
@@ -601,8 +601,8 @@ packages:
     resolution: {integrity: sha512-+dFfxiExDbgLF9rvHgEHbgXUwtl2aGjHNcnPZpnlakm8CSqGj6a47tOJhHAvyk2dwiwZurvtszEtmfrfn3iI5g==}
     engines: {node: '>=20'}
 
-  '@mp-lb/arcnet@0.7.61':
-    resolution: {integrity: sha512-YztG7yM6Jk9Cq4VOsKFksfQa1YhMTrP3vqCaMV4kI6Xh7edJeWCs+KATWiKU1Y80vCPECl5xiYKemW5s9Ku7hw==}
+  '@mp-lb/arcnet@0.7.64':
+    resolution: {integrity: sha512-Zr39OFNhIrq0UF13LTC9lDNYCynMXqztob0QiVy/4MPodVcSEU5h+VbzbvQnZmjo9a+JWWHA7T4I0yVvUHZzIw==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -3124,7 +3124,7 @@ snapshots:
       '@opentelemetry/api': 1.9.1
       zod: 4.6.7
 
-  '@mp-lb/arcnet@0.7.61':
+  '@mp-lb/arcnet@0.7.64':
     dependencies:
       '@mp-lb/code-signing': 0.1.1
       '@mp-lb/forum-secrets': 0.2.7
@@ -4205,8 +4205,8 @@ snapshots:
       '@rolldown/pluginutils': 1.1.2
       vite: 8.4.2(@types/node@26.6.12)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.1)
 
-  ajv-formats@2.1.1:
-    dependencies:
+  ajv-formats@2.1.1(ajv@8.20.0):
+    optionalDependencies:
       ajv: 8.20.0
 
   ajv@8.20.0:
@@ -4281,7 +4281,7 @@ snapshots:
   conf@10.2.0:
     dependencies:
       ajv: 8.20.0
-      ajv-formats: 2.1.1
+      ajv-formats: 2.1.1(ajv@8.20.0)
       atomically: 1.7.0
       debounce-fn: 4.0.0
       dot-prop: 6.0.1
