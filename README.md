@@ -1,10 +1,12 @@
 # simplvoice
 
-Voice dictation for Linux (GNOME on Wayland). Press a shortcut, speak, press it again, and the text is on your clipboard. It runs locally by default; you can also use cloud models with your own API keys.
+Voice dictation for Linux (GNOME on Wayland) and Macs with Apple Silicon. Press a shortcut, speak, press it again, and the text is on your clipboard. It runs locally by default; you can also use cloud models with your own API keys.
 
 ## Install
 
-Download it from [mp-lb.dev](https://mp-lb.dev/projects/simplvoice): a DEB (Debian, Ubuntu), an RPM (Fedora) or an AppImage, for x64 and arm64. It updates itself: when a new version is out, **Settings** offers to install it. There are macOS and Windows downloads too, but simplvoice doesn't work there yet; they say so, and update to the real app once it does.
+Download it from [mp-lb.dev](https://mp-lb.dev/projects/simplvoice): a DMG for Macs with Apple Silicon, or a DEB (Debian, Ubuntu), an RPM (Fedora) or an AppImage for Linux, on x64 and arm64. It updates itself: when a new version is out, **Settings** offers to install it. There are Intel Mac and Windows downloads too, but simplvoice doesn't work there yet; they say so, and update to the real app once it does.
+
+On a Mac, macOS asks for the microphone the first time you dictate. simplvoice keeps running after you close its window; open it again from Launchpad or Finder.
 
 ### Build from source
 
@@ -41,19 +43,19 @@ simplvoice cancel          # stop without transcribing
 simplvoice quit            # quit the running simplvoice
 ```
 
-The shortcut is a GNOME custom shortcut that runs `simplvoice toggle`. `toggle` starts simplvoice if it isn't running.
+On Linux the shortcut is a GNOME custom shortcut that runs `simplvoice toggle`, which starts simplvoice if it isn't running. On a Mac, simplvoice registers the shortcut itself while it runs (turn on **Start at login** so it's always there); the commands above are in `simplvoice.app/Contents/MacOS/simplvoice`.
 
 ## Models
 
 | Model | Runs on | Notes |
 |---|---|---|
 | Parakeet v3 (int8, default) | CPU | Fast and accurate, punctuation, 25 European languages |
-| Whisper base / small (English) | GPU (Vulkan) | |
-| Whisper large v3 turbo | GPU (Vulkan) | Most accurate, 99 languages |
+| Whisper base / small (English) | GPU (Vulkan, or Metal on a Mac) | |
+| Whisper large v3 turbo | GPU (Vulkan, or Metal on a Mac) | Most accurate, 99 languages |
 
 Parakeet runs on ONNX Runtime, whose GPU path needs CUDA (the proprietary NVIDIA driver). On the CPU it's as fast as Whisper small on the GPU, so it doesn't need one. Whisper runs on whisper.cpp's Vulkan backend, which works with Mesa's NVK driver.
 
-Models live in `~/.local/share/simplvoice/models/<id>/`, settings in `~/.config/simplvoice/config.toml` (API keys in GNOME Keyring), the dictionary in `~/.config/simplvoice/dictionary.json`, history in `~/.local/share/simplvoice/history.jsonl` with its recordings (16 kHz WAV, about 2 MB a minute) in `~/.local/share/simplvoice/recordings/`.
+On Linux, models live in `~/.local/share/simplvoice/models/<id>/`, settings in `~/.config/simplvoice/config.toml` (API keys in GNOME Keyring), the dictionary in `~/.config/simplvoice/dictionary.json`, history in `~/.local/share/simplvoice/history.jsonl` with its recordings (16 kHz WAV, about 2 MB a minute) in `~/.local/share/simplvoice/recordings/`. On a Mac all of these are in `~/Library/Application Support/simplvoice/`, with API keys in the Keychain.
 
 ## Cloud models and cleanup
 
@@ -66,10 +68,10 @@ Everything runs locally unless you choose otherwise. Under **Settings → Cloud 
 ## How it works
 
 - One binary, built with [Tauri](https://tauri.app): Rust underneath, and a window drawn with web tech (React, Tailwind and shadcn/ui, in `apps/desktop/src/`). The running instance stays open with no window, so the model stays loaded; closing the window frees its memory. `toggle`, `stop`, `cancel` and `quit` send a line to it on `$XDG_RUNTIME_DIR/simplvoice/control.sock`.
-- `apps/desktop/src-tauri/src/dictation/` is dictation itself (recording, models, transcription, history, the dictionary), and knows nothing about the desktop. `src-tauri/src/platform/` is what each desktop does its own way: the clipboard, API keys, the shortcut, the bubble and start at login. Only GNOME on Wayland so far.
+- `apps/desktop/src-tauri/src/dictation/` is dictation itself (recording, models, transcription, history, the dictionary), and knows nothing about the desktop. `src-tauri/src/platform/` is what each desktop does its own way: the clipboard, API keys, the shortcut, the bubble and start at login: GNOME on Wayland, and macOS.
 - Speech recognition comes from [transcribe-rs](https://crates.io/crates/transcribe-rs), on a worker thread.
-- `$XDG_RUNTIME_DIR/simplvoice/` also holds `state`, `outcome.json` and `audio.sock` (level frames at 100 Hz).
-- The recording bubble is a GNOME Shell extension (`apps/desktop/src-tauri/data/gnome-shell/simplvoice-bubble@mp-lb.dev`) that reads those files: a level meter and stop button while recording (Escape cancels), then the result. GNOME doesn't let apps draw overlays, so it has to live in the shell. The binary embeds its files; the Settings tab installs and enables it (it starts at the next login), and each launch updates an installed copy, which the extension hot-reloads.
+- On Linux, `$XDG_RUNTIME_DIR/simplvoice/` also holds `state`, `outcome.json` and `audio.sock` (level frames at 100 Hz).
+- The recording bubble is a GNOME Shell extension (`apps/desktop/src-tauri/data/gnome-shell/simplvoice-bubble@mp-lb.dev`) that reads those files: a level meter and stop button while recording (Escape cancels), then the result. GNOME doesn't let apps draw overlays, so it has to live in the shell. The binary embeds its files; the Settings tab installs and enables it (it starts at the next login), and each launch updates an installed copy, which the extension hot-reloads. On a Mac the bubble is a small window of simplvoice's own that floats above the others.
 
 ## Contributing
 
