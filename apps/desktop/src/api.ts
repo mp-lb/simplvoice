@@ -91,7 +91,7 @@ export const api = {
   setBubble: (on: boolean) => invoke<BubbleInfo>("set_bubble", { on }),
   autostartEnabled: () => invoke<boolean>("autostart_enabled"),
   setAutostart: (on: boolean) => invoke<void>("set_autostart", { on }),
-  twelveHourClock: () => invoke<boolean>("twelve_hour_clock"),
+  twelveHourClock: () => invoke<boolean | null>("twelve_hour_clock"),
 };
 
 export function on<T>(event: string, handle: (payload: T) => void): () => void {

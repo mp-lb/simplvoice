@@ -52,7 +52,17 @@ fn settings(schema: &str) -> Option<gio::Settings> {
     Some(gio::Settings::new(schema))
 }
 
-/// Whether the desktop shows times on a 12-hour clock.
-pub fn twelve_hour_clock() -> bool {
-    settings("org.gnome.desktop.interface").is_some_and(|s| s.string("clock-format") == "12h")
+/// Whether the desktop shows times on a 12-hour clock, if it says.
+pub fn twelve_hour_clock() -> Option<bool> {
+    Some(settings("org.gnome.desktop.interface").is_some_and(|s| s.string("clock-format") == "12h"))
 }
+
+/// Sets up the desktop once the app runs: brings an installed bubble up to
+/// date with this build.
+pub fn start(_app: &tauri::AppHandle) -> anyhow::Result<()> {
+    bubble::update();
+    Ok(())
+}
+
+/// The window opened or closed. Nothing changes on GNOME.
+pub fn window_open(_app: &tauri::AppHandle, _open: bool) {}

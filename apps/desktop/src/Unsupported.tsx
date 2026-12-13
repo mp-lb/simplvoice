@@ -11,7 +11,7 @@ export function Unsupported({ desktop }: { desktop: string }) {
       <Section title="simplvoice">
         <Row
           title={`simplvoice doesn't work on ${desktop} yet`}
-          subtitle="It runs on Linux (GNOME) for now. Keep this app installed: it updates itself when a version for this computer is out."
+          subtitle="It runs on Linux (GNOME) and Apple Silicon Macs for now. Keep this app installed: it updates itself when a version for this computer is out."
         />
         <UpdateRow />
       </Section>
