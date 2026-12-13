@@ -19,8 +19,6 @@
     "active": true,
     "targets": ["deb", "rpm", "appimage", "app", "dmg", "nsis"],
     "category": "Productivity",
-    "shortDescription": "Private voice dictation: one shortcut, text on your clipboard",
-    "publisher": "MAP Lab",
     "homepage": "https://mp-lb.dev/projects/simplvoice",
     "copyright": "MIT OR Apache-2.0",
     "icon": ["icons/icon-linux.png", "icons/icon.icns", "icons/icon.ico"],
