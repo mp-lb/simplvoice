@@ -1,0 +1,187 @@
+# Managed by ArcNet desktop setup v9
+name: Release desktop apps
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Release even if installer inputs are unchanged
+        type: boolean
+        default: false
+permissions:
+  contents: read
+# One release runs at a time. A newer push replaces a release that is still
+# queued; a running release finishes so a publish is never cut off midway.
+concurrency:
+  group: arcnet-desktop-release
+  cancel-in-progress: false
+env:
+  # Release version = package version with the run number added to its patch.
+  ARCNET_DESKTOP_RELEASE_NUMBER: ${{ github.run_number }}
+  ARCNET_DESKTOP_FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  discover:
+    if: github.repository == 'mp-lb/simplvoice' && github.ref == 'refs/heads/main'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    outputs:
+      has_apps: ${{ steps.apps.outputs.has_apps }}
+      apps: ${{ steps.apps.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Apps whose installer inputs are unchanged since their last release are
+      # skipped: their hosted content updates by deploying, not by a binary.
+      - id: apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm exec arcnet desktop ci --github-output "$GITHUB_OUTPUT"
+
+  build:
+    needs: discover
+    if: needs.discover.outputs.has_apps == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.discover.outputs.apps) }}
+        platform: [mac, linux-x64, linux-arm64, windows]
+    runs-on: ${{ matrix.platform == 'mac' && 'blacksmith-6vcpu-macos-latest' || matrix.platform == 'windows' && 'blacksmith-4vcpu-windows-2025' || matrix.platform == 'linux-arm64' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'blacksmith-4vcpu-ubuntu-2404' }}
+    env:
+      APP_PATH: ${{ matrix.app.path }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Configure Windows workspace scripts
+        if: runner.os == 'Windows'
+        run: echo 'npm_config_script_shell=C:/Program Files/Git/bin/bash.exe' >> "$GITHUB_ENV"
+      - name: Install Linux packaging tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libgtk-3-0t64 libnss3 libgbm1 libasound2t64 rpm cpio libarchive-tools
+      # electron-builder's bundled fpm (DEB and RPM) runs on x86-64 only.
+      - name: Install fpm for arm64 packaging
+        if: matrix.platform == 'linux-arm64' && matrix.app.framework == 'electron'
+        run: |
+          sudo apt-get install -y ruby ruby-dev
+          sudo gem install fpm --no-document
+          echo 'USE_SYSTEM_FPM=true' >> "$GITHUB_ENV"
+      # Flatpak bundles build with flatpak-builder on Flathub's runtime, which
+      # sandboxes with bubblewrap: Ubuntu's AppArmor blocks its user namespaces.
+      - name: Install Flatpak tooling
+        if: runner.os == 'Linux' && matrix.app.flatpak
+        run: |
+          sudo apt-get install -y flatpak flatpak-builder
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      # Tauri apps compile a Rust core against the system webview.
+      - name: Install Tauri Linux libraries
+        if: runner.os == 'Linux' && matrix.app.framework == 'tauri'
+        run: sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf
+      - name: Install Rust
+        if: matrix.app.framework == 'tauri'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          # macOS builds both architectures in one job.
+          targets: ${{ matrix.platform == 'mac' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - name: Cache Rust builds
+        if: matrix.app.framework == 'tauri'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.app.path }}/src-tauri
+          key: ${{ matrix.platform }}
+      - run: pnpm install --frozen-lockfile
+      - name: Build and verify native installers
+        env:
+          CI: "true"
+          ARCNET_STANDARD_SECRETS_KEY: ${{ secrets.ARCNET_STANDARD_SECRETS_KEY }}
+          ARCNET_PROJECT_SECRETS_KEY: ${{ secrets.ARCNET_PROJECT_SECRETS_KEY }}
+        run: pnpm exec arcnet desktop build --app "$APP_PATH" --platform "$PLATFORM"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.app.slug }}-${{ matrix.platform }}
+          if-no-files-found: error
+          # A re-run of the whole run replaces installers left by an earlier attempt.
+          overwrite: true
+          # Only the publish job in this run reads these installers. Publish
+          # deletes them once it succeeds; this cleans up after a failed publish.
+          retention-days: 1
+          path: |
+            out/arcnet-desktop/${{ matrix.app.slug }}/${{ matrix.platform }}/*.dmg
+            out/arcnet-desktop/${{ matrix.app.slug }}/${{ matrix.platform }}/*.zip
+            out/arcnet-desktop/${{ matrix.app.slug }}/${{ matrix.platform }}/*.deb
+            out/arcnet-desktop/${{ matrix.app.slug }}/${{ matrix.platform }}/*.rpm
+            out/arcnet-desktop/${{ matrix.app.slug }}/${{ matrix.platform }}/*.AppImage
+            out/arcnet-desktop/${{ matrix.app.slug }}/${{ matrix.platform }}/*.flatpak
+            out/arcnet-desktop/${{ matrix.app.slug }}/${{ matrix.platform }}/*.exe
+            out/arcnet-desktop/${{ matrix.app.slug }}/${{ matrix.platform }}/*.yml
+            out/arcnet-desktop/${{ matrix.app.slug }}/${{ matrix.platform }}/*.tar.gz
+            out/arcnet-desktop/${{ matrix.app.slug }}/${{ matrix.platform }}/*.sig
+
+  publish:
+    needs: [discover, build]
+    if: needs.discover.outputs.has_apps == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.discover.outputs.apps) }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    # actions: write lets the job delete this run's installer artifacts.
+    permissions:
+      contents: read
+      actions: write
+    env:
+      APP_PATH: ${{ matrix.app.path }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-${{ matrix.app.slug }}-*
+          merge-multiple: true
+          path: out/arcnet-desktop/${{ matrix.app.slug }}/release
+      - name: Publish complete release and update feed
+        env:
+          CI: "true"
+          ARCNET_STANDARD_SECRETS_KEY: ${{ secrets.ARCNET_STANDARD_SECRETS_KEY }}
+          ARCNET_PROJECT_SECRETS_KEY: ${{ secrets.ARCNET_PROJECT_SECRETS_KEY }}
+        run: pnpm exec arcnet desktop publish --app "$APP_PATH"
+      # Artifact storage is shared across the organisation, so free it as soon
+      # as the release is out. A failed publish keeps them for "Re-run failed
+      # jobs"; re-running a publish that succeeded needs a full re-run.
+      - name: Delete published installer artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_PREFIX: desktop-${{ matrix.app.slug }}-
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --jq '.artifacts[] | select(.name | startswith(env.ARTIFACT_PREFIX)) | .id' |
+            while read -r id; do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+            done

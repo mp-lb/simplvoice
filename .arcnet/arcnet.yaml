@@ -1,0 +1,18 @@
+version: 1
+project: simplvoice
+repository: mp-lb/simplvoice
+environment: mp-lb
+variables:
+  store: mp-lb/mp-lb
+  paths:
+    - /admin/standard-variables.json
+    - /repos/simplvoice/variables.json
+secrets:
+  sources:
+    - key: ARCNET_STANDARD_SECRETS_KEY
+      store: mp-lb/mp-lb
+      path: /admin/standard-secrets.json.enc
+    - key: ARCNET_PROJECT_SECRETS_KEY
+      store: mp-lb/mp-lb
+      path: /repos/simplvoice/secrets.json.enc
+  consumers: {}
