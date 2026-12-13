@@ -1,0 +1,54 @@
+# Temporary, run by hand: shows why rpmsign fails on simplvoice's Tauri RPM in
+# release runs. Delete once found.
+name: Debug rpmsign
+on:
+  workflow_dispatch:
+defaults:
+  run:
+    shell: bash
+jobs:
+  rpmsign:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libgtk-3-0t64 libnss3 libgbm1 libasound2t64 rpm cpio libarchive-tools
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: linux-x64
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter simplvoice build
+        env:
+          GITHUB_ACTIONS: "true"
+      - name: Build as ArcNet does, then sign with ArcNet's own code and the real key
+        env:
+          CI: "true"
+          ARCNET_STANDARD_SECRETS_KEY: ${{ secrets.ARCNET_STANDARD_SECRETS_KEY }}
+          ARCNET_PROJECT_SECRETS_KEY: ${{ secrets.ARCNET_PROJECT_SECRETS_KEY }}
+        run: |
+          pnpm --dir apps/desktop exec tauri signer generate --ci -w /tmp/updater.key -p "" >/dev/null
+          export TAURI_SIGNING_PRIVATE_KEY=$(cat /tmp/updater.key) TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          out=$PWD/out/arcnet-desktop/simplvoice/linux-x64; mkdir -p $out
+          echo '{"version":"0.1.9","bundle":{"createUpdaterArtifacts":true},"plugins":{"updater":{"pubkey":"'$(cat /tmp/updater.key.pub)'","endpoints":["https://example.com/latest.json"]}}}' > $out/tauri.arcnet.json
+          CARGO_TARGET_DIR=$PWD/apps/desktop/src-tauri/target APPIMAGE_EXTRACT_AND_RUN=1 pnpm --dir apps/desktop exec tauri build --ci --bundles deb,rpm,appimage --config $out/tauri.arcnet.json
+          cp apps/desktop/src-tauri/target/release/bundle/rpm/*.rpm $out/simplvoice-linux-x86_64.rpm
+          sed -i 's/: \["ignore", "pipe", "pipe"\]/: ["ignore", "pipe", "inherit"]/' node_modules/@mp-lb/arcnet/dist/desktop/runDesktopCommand.js
+          cat > /tmp/sign.mjs <<'JS'
+          import { signRpm } from "${{ github.workspace }}/node_modules/@mp-lb/arcnet/dist/desktop/signRpm.js";
+          import { desktopCredentials } from "${{ github.workspace }}/node_modules/@mp-lb/arcnet/dist/desktop/desktopCredentials.js";
+          const key = (await desktopCredentials(process.cwd(), "desktopLinux")).LINUX_SIGNING_KEY;
+          try { signRpm(process.cwd(), process.argv[2], key); console.log("SIGNED OK"); } catch (e) { console.log("FAILED:", e.message); process.exit(1); }
+          JS
+          sed -i 's/^          //' /tmp/sign.mjs
+          node /tmp/sign.mjs $out/simplvoice-linux-x86_64.rpm 2>&1 | grep -v "BEGIN PGP\|END PGP"
