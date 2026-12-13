@@ -1,12 +1,23 @@
+// Hides the extra console window on Windows release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+#[cfg(supported)]
 mod app;
+#[cfg(supported)]
 mod control;
+#[cfg(supported)]
 mod dictation;
+#[cfg(supported)]
 mod platform;
+#[cfg(not(supported))]
+mod unsupported;
 
 use std::process::ExitCode;
 
+#[cfg(supported)]
 pub const APP_ID: &str = "dev.mp-lb.Simplvoice";
 
+#[cfg(supported)]
 const USAGE: &str = "\
 simplvoice: local voice dictation
 
@@ -19,6 +30,12 @@ Usage:
   simplvoice quit            quit the running simplvoice
 ";
 
+#[cfg(not(supported))]
+fn main() -> ExitCode {
+    unsupported::run()
+}
+
+#[cfg(supported)]
 fn main() -> ExitCode {
     platform::prepare();
     env_logger::Builder::from_env(
@@ -44,6 +61,7 @@ fn main() -> ExitCode {
 
 /// Starts simplvoice, or if it's already running, opens its window (unless
 /// `background`).
+#[cfg(supported)]
 fn start(background: bool) -> ExitCode {
     match control::send(if background { "ping" } else { "show" }) {
         Ok(true) => ExitCode::SUCCESS,

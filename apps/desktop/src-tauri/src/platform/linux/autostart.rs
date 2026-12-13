@@ -22,7 +22,7 @@ pub fn set(enabled: bool) -> anyhow::Result<()> {
         }
         return Ok(());
     }
-    let exe = std::env::current_exe()?;
+    let exe = super::program()?;
     std::fs::create_dir_all(path.parent().unwrap())?;
     std::fs::write(
         path,

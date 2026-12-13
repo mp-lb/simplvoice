@@ -1,0 +1,12 @@
+packages:
+  - "apps/*"
+
+allowBuilds:
+  esbuild: true
+
+# Save exact external versions.
+saveExact: true
+
+# Consume our own releases immediately; age-check third-party packages.
+minimumReleaseAgeExclude:
+  - '@mp-lb/*'

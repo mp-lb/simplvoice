@@ -4,7 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 pnpm install --frozen-lockfile
-pnpm build
+pnpm --filter simplvoice binary
+app=apps/desktop/src-tauri
 
 # Quit a running simplvoice, so the new build replaces it.
 was_running=false
@@ -34,9 +35,9 @@ for key in openrouter endpoint; do
   fi
 done
 
-install -Dm755 target/release/simplvoice ~/.local/bin/simplvoice
-install -Dm644 data/$new.desktop ~/.local/share/applications/$new.desktop
-(cd data/icons && find . -type f -exec install -Dm644 {} ~/.local/share/icons/{} \;)
+install -Dm755 $app/target/release/simplvoice ~/.local/bin/simplvoice
+install -Dm644 $app/data/$new.desktop ~/.local/share/applications/$new.desktop
+(cd $app/data/icons && find . -type f -exec install -Dm644 {} ~/.local/share/icons/{} \;)
 gtk-update-icon-cache -qtf ~/.local/share/icons/hicolor 2>/dev/null || true
 if $was_running; then
   sleep 0.5

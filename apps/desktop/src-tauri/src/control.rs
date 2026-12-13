@@ -71,7 +71,7 @@ pub fn quit() -> ExitCode {
 
 fn start_in_background() -> anyhow::Result<()> {
     use std::os::unix::process::CommandExt;
-    Command::new(std::env::current_exe()?)
+    Command::new(crate::platform::program()?)
         .arg("--background")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

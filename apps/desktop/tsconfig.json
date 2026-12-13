@@ -17,12 +17,12 @@
     "noEmit": true,
     "paths": {
       "@/*": [
-        "./ui/src/*"
+        "./src/*"
       ]
     }
   },
   "include": [
-    "ui/src",
+    "src",
     "vite.config.ts"
   ]
 }

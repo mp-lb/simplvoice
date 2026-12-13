@@ -63,7 +63,7 @@ pub fn set(accelerator: &str) -> anyhow::Result<()> {
     let accelerator = Accelerator::parse(accelerator)
         .ok_or_else(|| anyhow::anyhow!("{accelerator} isn't a shortcut"))?
         .to_string();
-    let exe = std::env::current_exe()?;
+    let exe = super::program()?;
     let settings = entry(PATH);
     settings.set_string("name", "simplvoice dictation")?;
     settings.set_string("command", &format!("{} toggle", exe.display()))?;

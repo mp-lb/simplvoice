@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment=Local voice dictation: one shortcut, text on your clipboard
+Exec={{exec}}
+Icon={{icon}}
+Categories=Utility;Accessibility;
+Keywords=dictation;voice;speech;transcribe;whisper;parakeet;
+StartupNotify=true
+StartupWMClass=dev.mp-lb.Simplvoice

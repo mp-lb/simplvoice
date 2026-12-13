@@ -1,35 +1,14 @@
 {
-  "name": "simplvoice",
+  "name": "simplvoice-workspace",
   "private": true,
-  "type": "module",
+  "packageManager": "pnpm@12.28.0",
   "scripts": {
-    "dev": "tauri dev",
-    "build": "tauri build --no-bundle",
-    "check": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@fontsource-variable/ibm-plex-sans": "5.3.1",
-    "@phosphor-icons/react": "^2.1.10",
-    "@tauri-apps/api": "2.13.0",
-    "@tauri-apps/plugin-dialog": "2.9.0",
-    "class-variance-authority": "^0.7.1",
-    "cn": "^0.5.2",
-    "radix-ui": "^1.8.4",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "sonner": "^2.0.8",
-    "tw-animate-css": "^1.4.0"
+    "dev": "pnpm --filter simplvoice dev",
+    "build": "pnpm --filter simplvoice build",
+    "typecheck": "pnpm --filter simplvoice typecheck",
+    "package:local": "pnpm --filter simplvoice package:local"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "4.3.5",
-    "@tauri-apps/cli": "2.13.0",
-    "@types/node": "^26.6.12",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "6.3.1",
-    "shadcn": "4.24.1",
-    "tailwindcss": "4.3.5",
-    "typescript": "7.0.2",
-    "vite": "8.4.2"
+    "@mp-lb/arcnet": "0.7.61"
   }
 }

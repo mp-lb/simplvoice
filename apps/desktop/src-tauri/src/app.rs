@@ -19,6 +19,9 @@ type Result<T = ()> = std::result::Result<T, String>;
 pub fn run(background: bool) -> ExitCode {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             snapshot,
             set_config,

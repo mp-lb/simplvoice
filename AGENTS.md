@@ -1,6 +1,8 @@
 # simplvoice
 
-Voice dictation for GNOME on Wayland, local by default with optional cloud models, in Rust with Tauri (a React window in `ui/`) and transcribe-rs. Linux only for now, but built to add macOS later: `src/dictation/` stays free of desktop code, and everything a desktop does its own way goes in `src/platform/`. `README.md` describes the app, its install and how it works.
+Voice dictation for GNOME on Wayland, local by default with optional cloud models, in Rust with Tauri (a React window) and transcribe-rs. Linux only for now, but built to add macOS later: `src-tauri/src/dictation/` stays free of desktop code, and everything a desktop does its own way goes in `src-tauri/src/platform/`. On any other desktop the app builds and releases, but only shows a window saying it doesn't work there yet (`src-tauri/src/unsupported.rs`); `supported` in `src-tauri/build.rs` and the target dependencies in `src-tauri/Cargo.toml` say which desktops get the real app.
+
+The app is `apps/desktop`: the UI (Vite, React) in `src/` and the Rust core in `src-tauri/`. Paths here are relative to `apps/desktop`. `README.md` describes the app, its install and how it works.
 
 ## Product boundaries
 
@@ -13,14 +15,18 @@ Voice dictation for GNOME on Wayland, local by default with optional cloud model
 ```sh
 pnpm install
 pnpm dev                  # run with the window served by Vite
-pnpm build                # release binary in target/release (plain cargo build serves the dev server)
-cargo test --release
+pnpm typecheck            # type-check the UI
+pnpm package:local        # unsigned installers for this computer, in `src-tauri/target/release/bundle`
+scripts/install.sh        # build from source and install for this user, restarting a running instance
+cargo test --release      # in apps/desktop/src-tauri, like clippy and fmt
 cargo clippy --release
-pnpm check                # type-check the UI
-scripts/install.sh        # install for this user and restart a running instance
 ```
 
-The window is built from [shadcn/ui](https://ui.shadcn.com) components (`ui/src/components/ui`, added with `pnpm shadcn add <name>`) on Tailwind, in shadcn's Lyra style: plain and utilitarian, in IBM Plex Sans. `ui/src/components/layout.tsx` holds the few pieces of our own (sections, rows, icon buttons, confirmations). The controller (`src/dictation/controller.rs`) owns all state on its own thread; commands send it closures and it sends the window events with whole views of what changed.
+The window is built from [shadcn/ui](https://ui.shadcn.com) components (`src/components/ui`, added with `pnpm shadcn add <name>`) on Tailwind, in shadcn's Lyra style: plain and utilitarian, in IBM Plex Sans. `src/components/layout.tsx` holds the few pieces of our own (sections, rows, icon buttons, confirmations). The controller (`src-tauri/src/dictation/controller.rs`) owns all state on its own thread; commands send it closures and it sends the window events with whole views of what changed.
+
+## Releases
+
+ArcNet's managed workflow (`.github/workflows/release-desktop.yaml`) releases on every push to `main` that changes the app: signed and notarized macOS DMGs (Apple Silicon and Intel), Linux DEB, signed RPM and AppImage (x64 and arm64) and a Windows installer, published to `mp-lb/releases` as `simplvoice-desktop-v<version>` with the update feed in `feeds/simplvoice/`. The version is `package.json`'s with the run number added to its patch. The app updates itself from that feed (`src/updates.tsx`); builds from source have no feed. Downloads are on [mp-lb.dev](https://mp-lb.dev/projects/simplvoice). ArcNet's Linux runners lack ALSA and Vulkan's build tools, so the app's `build` script installs them there (`scripts/ci-system-deps.mjs`). Secrets and variables come from Forum through `.arcnet/arcnet.yaml`; `pnpm exec arcnet secrets sync` refreshes the snapshots.
 
 `ort` is pinned to `2.0.0-rc.12` in `Cargo.lock`, the version transcribe-rs 0.3.12 is written for; later release candidates break its build. Don't `cargo update` it blindly.
 

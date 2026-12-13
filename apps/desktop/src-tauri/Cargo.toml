@@ -2,12 +2,10 @@
 name = "simplvoice"
 version = "0.1.0"
 edition = "2024"
-description = "Private voice dictation for Linux: one shortcut, text on your clipboard."
+description = "Private voice dictation: one shortcut, text on your clipboard."
+publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/mp-lb/simplvoice"
-readme = "README.md"
-keywords = ["dictation", "speech-to-text", "whisper", "gnome", "tauri"]
-categories = ["accessibility", "multimedia::audio"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -23,12 +21,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"
 toml = "1"
-transcribe-rs = { version = "0.3.12", features = ["whisper-vulkan", "onnx"] }
 ureq = "3"
 
+# Desktops simplvoice runs on. Keep in step with `supported` in build.rs.
 [target.'cfg(target_os = "linux")'.dependencies]
 gio = "0.22"
+transcribe-rs = { version = "0.3.12", features = ["whisper-vulkan", "onnx"] }
 
 [profile.release]
 debug = false

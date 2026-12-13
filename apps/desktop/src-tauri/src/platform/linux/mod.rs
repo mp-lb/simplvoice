@@ -36,6 +36,16 @@ pub fn runtime_dir() -> std::path::PathBuf {
         .join("simplvoice")
 }
 
+/// The program to run simplvoice again, for the shortcut and start at login.
+/// An AppImage runs from a temporary mount that changes every launch, so it's
+/// the AppImage file itself.
+pub fn program() -> std::io::Result<std::path::PathBuf> {
+    match std::env::var_os("APPIMAGE") {
+        Some(appimage) => Ok(appimage.into()),
+        None => std::env::current_exe(),
+    }
+}
+
 /// A GNOME settings schema, if this desktop has it.
 fn settings(schema: &str) -> Option<gio::Settings> {
     gio::SettingsSchemaSource::default()?.lookup(schema, true)?;

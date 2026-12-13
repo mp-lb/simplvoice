@@ -4,7 +4,11 @@ Voice dictation for Linux (GNOME on Wayland). Press a shortcut, speak, press it 
 
 ## Install
 
-simplvoice builds from source. You need a recent stable Rust (edition 2024), Node with pnpm, and these libraries and tools: WebKitGTK 4.1 and libsoup 3 (for the window), ALSA, Vulkan headers, glslc, cmake, clang, OpenSSL headers, wl-clipboard and secret-tool (libsecret, for cloud API keys). On Fedora:
+Download it from [mp-lb.dev](https://mp-lb.dev/projects/simplvoice): a DEB (Debian, Ubuntu), an RPM (Fedora) or an AppImage, for x64 and arm64. It updates itself: when a new version is out, **Settings** offers to install it. There are macOS and Windows downloads too, but simplvoice doesn't work there yet; they say so, and update to the real app once it does.
+
+### Build from source
+
+You need a recent stable Rust (edition 2024), Node with pnpm, and these libraries and tools: WebKitGTK 4.1 and libsoup 3 (for the window), ALSA, Vulkan headers, glslc, cmake, clang, OpenSSL headers, wl-clipboard and secret-tool (libsecret, for cloud API keys). On Fedora:
 
 ```sh
 sudo dnf install webkit2gtk4.1-devel libsoup3-devel alsa-lib-devel vulkan-headers vulkan-loader-devel glslc cmake clang openssl-devel wl-clipboard libsecret
@@ -61,21 +65,22 @@ Everything runs locally unless you choose otherwise. Under **Settings → Cloud 
 
 ## How it works
 
-- One binary, built with [Tauri](https://tauri.app): Rust underneath, and a window drawn with web tech (React, Tailwind and shadcn/ui, in `ui/`). The running instance stays open with no window, so the model stays loaded; closing the window frees its memory. `toggle`, `stop`, `cancel` and `quit` send a line to it on `$XDG_RUNTIME_DIR/simplvoice/control.sock`.
-- `src/dictation/` is dictation itself (recording, models, transcription, history, the dictionary), and knows nothing about the desktop. `src/platform/` is what each desktop does its own way: the clipboard, API keys, the shortcut, the bubble and start at login. Only GNOME on Wayland so far.
+- One binary, built with [Tauri](https://tauri.app): Rust underneath, and a window drawn with web tech (React, Tailwind and shadcn/ui, in `apps/desktop/src/`). The running instance stays open with no window, so the model stays loaded; closing the window frees its memory. `toggle`, `stop`, `cancel` and `quit` send a line to it on `$XDG_RUNTIME_DIR/simplvoice/control.sock`.
+- `apps/desktop/src-tauri/src/dictation/` is dictation itself (recording, models, transcription, history, the dictionary), and knows nothing about the desktop. `src-tauri/src/platform/` is what each desktop does its own way: the clipboard, API keys, the shortcut, the bubble and start at login. Only GNOME on Wayland so far.
 - Speech recognition comes from [transcribe-rs](https://crates.io/crates/transcribe-rs), on a worker thread.
 - `$XDG_RUNTIME_DIR/simplvoice/` also holds `state`, `outcome.json` and `audio.sock` (level frames at 100 Hz).
-- The recording bubble is a GNOME Shell extension (`data/gnome-shell/simplvoice-bubble@mp-lb.dev`) that reads those files: a level meter and stop button while recording (Escape cancels), then the result. GNOME doesn't let apps draw overlays, so it has to live in the shell. The binary embeds its files; the Settings tab installs and enables it (it starts at the next login), and each launch updates an installed copy, which the extension hot-reloads.
+- The recording bubble is a GNOME Shell extension (`apps/desktop/src-tauri/data/gnome-shell/simplvoice-bubble@mp-lb.dev`) that reads those files: a level meter and stop button while recording (Escape cancels), then the result. GNOME doesn't let apps draw overlays, so it has to live in the shell. The binary embeds its files; the Settings tab installs and enables it (it starts at the next login), and each launch updates an installed copy, which the extension hot-reloads.
 
 ## Contributing
 
 Issues and pull requests are welcome. simplvoice is meant to stay small: one shortcut, a local model, text on the clipboard. Before opening a pull request, run:
 
 ```sh
+pnpm typecheck
+cd apps/desktop/src-tauri
 cargo fmt
 cargo clippy --release
 cargo test --release
-pnpm check
 ```
 
 `pnpm dev` runs simplvoice with the window loading from Vite, so UI changes show as you save.

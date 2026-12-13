@@ -1,4 +1,5 @@
-/target
-/gen
-/node_modules
-/ui/dist
+node_modules/
+target/
+/apps/desktop/dist/
+/apps/desktop/src-tauri/gen/
+/out/
