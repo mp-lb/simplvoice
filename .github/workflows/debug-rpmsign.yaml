@@ -38,4 +38,9 @@ jobs:
           ARCNET_PROJECT_SECRETS_KEY: ${{ secrets.ARCNET_PROJECT_SECRETS_KEY }}
         run: |
           sed -i 's/: \["ignore", "pipe", "pipe"\]/: ["ignore", "pipe", "inherit"]/' node_modules/@mp-lb/arcnet/dist/desktop/runDesktopCommand.js
+          mkdir -p /tmp/wrap
+          printf '#!/bin/sh\necho "WRAP gpg args: $*" >&2\necho "WRAP stdin: $(readlink /proc/self/fd/0)" >&2\nexec /usr/bin/gpg "$@"\n' > /tmp/wrap/gpg
+          printf '#!/bin/sh\necho "WRAP rpmsign env names: $(env | cut -d= -f1 | sort | tr "\\n" " ")" >&2\necho "WRAP rpmsign stdin: $(readlink /proc/self/fd/0)" >&2\nls -la /var/tmp >&2\nexec /usr/bin/rpmsign -v "$@"\n' > /tmp/wrap/rpmsign
+          chmod +x /tmp/wrap/*
+          export PATH=/tmp/wrap:$PATH
           pnpm exec arcnet desktop build --app "$APP_PATH" --platform "$PLATFORM" 2>&1 | grep -v "BEGIN PGP\|END PGP\|^ *Compiling "
