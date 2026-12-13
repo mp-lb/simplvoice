@@ -207,10 +207,19 @@ function EntryRow(props: { entry: HistoryEntry; transcribing: boolean; twelveHou
   );
 }
 
-/** Follows the desktop's clock setting. */
+/** Follows the desktop's clock setting, or the locale's where the desktop
+ * doesn't say (macOS keeps it in the locale). */
 function useTwelveHourClock() {
   const [twelveHour, setTwelveHour] = useState(false);
-  useEffect(() => void api.twelveHourClock().then(setTwelveHour), []);
+  useEffect(
+    () =>
+      void api.twelveHourClock().then((desktop) => {
+        const hourCycle = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions()
+          .hourCycle;
+        setTwelveHour(desktop ?? (hourCycle === "h11" || hourCycle === "h12"));
+      }),
+    [],
+  );
   return twelveHour;
 }
 

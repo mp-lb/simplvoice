@@ -36,6 +36,9 @@ import {
 
 type Update = (change: (c: Config) => void) => void;
 
+/** Where API keys are kept on this desktop (see src-tauri/src/platform). */
+const KEYRING = navigator.userAgent.includes("Mac") ? "your Keychain" : "GNOME Keyring";
+
 export function SettingsPage({ status }: { status: Status }) {
   const { config } = status;
   const update: Update = (change) => {
@@ -294,7 +297,7 @@ function Cloud({ status, update }: { status: Status; update: Update }) {
   return (
     <Section
       title="Cloud services"
-      description="Optional, with your own API keys, which are kept in GNOME Keyring. Only what you choose to use is sent."
+      description={`Optional, with your own API keys, which are kept in ${KEYRING}. Only what you choose to use is sent.`}
     >
       <Expander title="OpenRouter" subtitle={keyState(OPENROUTER)}>
         {keyField(OPENROUTER)}

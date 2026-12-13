@@ -11,6 +11,7 @@
   },
   "app": {
     "windows": [],
+    "macOSPrivateApi": true,
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
     }
@@ -25,16 +26,27 @@
     "createUpdaterArtifacts": true,
     "linux": {
       "deb": {
-        "depends": ["wl-clipboard", "libsecret-tools", "libvulkan1", "libasound2t64 | libasound2"],
+        "depends": [
+          "wl-clipboard",
+          "libsecret-tools",
+          "libvulkan1",
+          "libasound2t64 | libasound2"
+        ],
         "desktopTemplate": "data/simplvoice.desktop"
       },
       "rpm": {
-        "depends": ["wl-clipboard", "libsecret", "vulkan-loader", "alsa-lib"],
+        "depends": [
+          "wl-clipboard",
+          "libsecret",
+          "vulkan-loader",
+          "alsa-lib"
+        ],
         "desktopTemplate": "data/simplvoice.desktop"
       }
     },
     "macOS": {
-      "minimumSystemVersion": "13.0"
+      "minimumSystemVersion": "13.0",
+      "entitlements": "entitlements.plist"
     }
   },
   "plugins": {

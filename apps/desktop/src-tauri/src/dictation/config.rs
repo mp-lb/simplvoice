@@ -1,6 +1,6 @@
 //! User settings in ~/.config/simplvoice/config.toml. The keyboard shortcut
-//! and start-at-login live in GNOME's own settings, and API keys in GNOME
-//! Keyring (see [`crate::platform::secrets`]), not here.
+//! and start-at-login live in the desktop's own settings, and API keys in its
+//! keyring (see [`crate::platform`]), not here.
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

@@ -128,3 +128,8 @@
     @apply font-sans;
     }
 }
+/* The recording bubble's window is see-through around the pill. */
+html.bubble,
+html.bubble body {
+  background: transparent;
+}

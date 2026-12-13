@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use crate::dictation::config::Config;
 use crate::dictation::controller::Snapshot;
@@ -47,8 +47,15 @@ pub fn run(background: bool) -> ExitCode {
             autostart_enabled,
             set_autostart,
             twelve_hour_clock,
+            dictation,
         ])
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+                platform::window_open(window.app_handle(), false);
+            }
+        })
         .setup(move |app| {
+            platform::start(app.handle())?;
             let handle = app.handle().clone();
             let controller = Controller::spawn(move |event| on_event(&handle, event))?;
             app.manage(controller.clone());
@@ -61,7 +68,6 @@ pub fn run(background: bool) -> ExitCode {
                 "quit" => handle.exit(0),
                 _ => {}
             })?;
-            platform::bubble::update();
             if !background {
                 show_window(app.handle());
             }
@@ -86,6 +92,9 @@ pub fn run(background: bool) -> ExitCode {
             }
             control::stop();
         }
+        // Opening simplvoice again from Finder or Launchpad.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_window(app),
         _ => {}
     });
     ExitCode::SUCCESS
@@ -109,6 +118,7 @@ fn on_event(app: &AppHandle, event: Event) {
 fn show_window(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
+        platform::window_open(&handle, true);
         if let Some(window) = handle.get_webview_window("main") {
             let _ = window.unminimize();
             let _ = window.show();
@@ -213,6 +223,16 @@ fn export_dictionary(c: Controlled, path: PathBuf) -> Result {
         .map_err(failed("export the dictionary"))
 }
 
+/// The recording bubble's buttons: "stop" or "cancel".
+#[tauri::command]
+fn dictation(c: Controlled, action: String) {
+    match action.as_str() {
+        "stop" => c.run(State::stop),
+        "cancel" => c.run(State::cancel),
+        _ => {}
+    }
+}
+
 #[tauri::command]
 fn copy_text(text: String) -> Result {
     clipboard::copy(&text).map_err(failed("copy the text"))
@@ -270,6 +290,6 @@ fn set_autostart(on: bool) -> Result {
 }
 
 #[tauri::command]
-fn twelve_hour_clock() -> bool {
+fn twelve_hour_clock() -> Option<bool> {
     platform::twelve_hour_clock()
 }

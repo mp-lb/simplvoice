@@ -1,14 +1,15 @@
 # simplvoice
 
-Voice dictation for GNOME on Wayland, local by default with optional cloud models, in Rust with Tauri (a React window) and transcribe-rs. Linux only for now, but built to add macOS later: `src-tauri/src/dictation/` stays free of desktop code, and everything a desktop does its own way goes in `src-tauri/src/platform/`. On any other desktop the app builds and releases, but only shows a window saying it doesn't work there yet (`src-tauri/src/unsupported.rs`); `supported` in `src-tauri/build.rs` and the target dependencies in `src-tauri/Cargo.toml` say which desktops get the real app.
+Voice dictation for GNOME on Wayland and macOS on Apple Silicon, local by default with optional cloud models, in Rust with Tauri (a React window) and transcribe-rs. `src-tauri/src/dictation/` stays free of desktop code, and everything a desktop does its own way goes in `src-tauri/src/platform/` (`linux/` and `macos/`, with the same names). On any other desktop (Windows, Intel Macs) the app builds and releases, but only shows a window saying it doesn't work there yet (`src-tauri/src/unsupported.rs`); `supported` in `src-tauri/build.rs` and the target dependencies in `src-tauri/Cargo.toml` say which desktops get the real app.
 
 The app is `apps/desktop`: the UI (Vite, React) in `src/` and the Rust core in `src-tauri/`. Paths here are relative to `apps/desktop`. `README.md` describes the app, its install and how it works.
 
 ## Product boundaries
 
-- Keep it simple: one window with three tabs. History (the default) lists past dictations, each a recording with its text, to copy again, transcribe again or save as audio; Dictionary holds words the model gets wrong (hints and replacements), with JSON import and export; Settings checks it's running, picks a local or cloud model, sets up cleanup and API keys, sets the shortcut, turns history and the bubble on or off, and starts at login. No onboarding wizard, no tray icon (GNOME has none).
-- A power-user tool: use any model, local or cloud. Local is the default and needs no account. Cloud transcription and LLM cleanup use the user's own API keys (in GNOME Keyring, never the config file), and nothing leaves the computer unless the user picks a cloud option.
-- The shortcut is a GNOME custom shortcut running `simplvoice toggle`. Wayland doesn't let apps grab keys.
+- Keep it simple: one window with three tabs. History (the default) lists past dictations, each a recording with its text, to copy again, transcribe again or save as audio; Dictionary holds words the model gets wrong (hints and replacements), with JSON import and export; Settings checks it's running, picks a local or cloud model, sets up cleanup and API keys, sets the shortcut, turns history and the bubble on or off, and starts at login. No onboarding wizard, no tray or menu bar icon (GNOME has none). On macOS it's in the Dock only while its window is open.
+- A power-user tool: use any model, local or cloud. Local is the default and needs no account. Cloud transcription and LLM cleanup use the user's own API keys (in GNOME Keyring or the macOS Keychain, never the config file), and nothing leaves the computer unless the user picks a cloud option.
+- On GNOME the shortcut is a custom shortcut running `simplvoice toggle`, as Wayland doesn't let apps grab keys, and the recording bubble is a GNOME Shell extension. On macOS the shortcut is registered with the system while simplvoice runs, and the bubble is a floating window (`src/Bubble.tsx`).
+- Intel Macs get the "doesn't work yet" window: ONNX Runtime (through `ort`) has no build for them, so Parakeet, the default model, can't run there.
 
 ## Development
 
