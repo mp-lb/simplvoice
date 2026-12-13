@@ -1,7 +1,7 @@
 {
   "name": "simplvoice-workspace",
   "private": true,
-  "packageManager": "pnpm@12.28.0",
+  "packageManager": "pnpm@11.1.3",
   "scripts": {
     "dev": "pnpm --filter simplvoice dev",
     "build": "pnpm --filter simplvoice build",
