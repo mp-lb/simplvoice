@@ -31,4 +31,4 @@ jobs:
           ARCNET_PROJECT_SECRETS_KEY: ${{ secrets.ARCNET_PROJECT_SECRETS_KEY }}
         run: |
           sed -i '' 's/: \["ignore", "pipe", "pipe"\]/: ["ignore", "pipe", "inherit"]/' node_modules/@mp-lb/arcnet/dist/desktop/runDesktopCommand.js
-          pnpm exec arcnet desktop build --app apps/desktop --platform mac 2>&1 | grep -v -i "password\|BEGIN \|END \|private\|secret\|^ *Compiling " | tail -80
+          pnpm exec arcnet desktop build --app apps/desktop --platform mac 2>&1 | grep -v "^ *Compiling \|BEGIN \|END " | grep -v -E "[A-Za-z0-9+/=]{48,}" | tail -60
