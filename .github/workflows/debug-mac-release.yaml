@@ -1,0 +1,34 @@
+# Temporary, run by hand: shows why ArcNet's macOS build of simplvoice fails
+# in release runs. Delete once found.
+name: Debug macOS release
+on:
+  workflow_dispatch:
+jobs:
+  mac:
+    runs-on: blacksmith-6vcpu-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: mac
+      - run: pnpm install --frozen-lockfile
+      - name: Run ArcNet's real build, with stderr visible
+        env:
+          CI: "true"
+          ARCNET_DESKTOP_RELEASE_NUMBER: "90"
+          ARCNET_STANDARD_SECRETS_KEY: ${{ secrets.ARCNET_STANDARD_SECRETS_KEY }}
+          ARCNET_PROJECT_SECRETS_KEY: ${{ secrets.ARCNET_PROJECT_SECRETS_KEY }}
+        run: |
+          sed -i '' 's/: \["ignore", "pipe", "pipe"\]/: ["ignore", "pipe", "inherit"]/' node_modules/@mp-lb/arcnet/dist/desktop/runDesktopCommand.js
+          pnpm exec arcnet desktop build --app apps/desktop --platform mac 2>&1 | grep -v -i "password\|BEGIN \|END \|private\|secret\|^ *Compiling " | tail -80
