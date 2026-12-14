@@ -1,0 +1,29 @@
+# Temporary, run by hand: shows why ArcNet's release download check fails
+# with "fetch failed" on simplkode's releases. Delete once found.
+name: Debug release fetch
+on:
+  workflow_dispatch:
+jobs:
+  fetch:
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          cat > check.mjs <<'JS'
+          for (const tag of ["simplkode-desktop-v0.1.348", "simplvoice-desktop-v0.1.7"]) {
+            const r = await fetch(`https://api.github.com/repos/mp-lb/releases/releases/tags/${tag}`);
+            const j = await r.json();
+            for (const a of j.assets) {
+              const t = Date.now();
+              try {
+                const d = await fetch(a.browser_download_url, { method: "HEAD" });
+                console.log(d.status, a.name, `${Date.now() - t}ms`);
+              } catch (e) {
+                console.log("FAIL", a.name, `${Date.now() - t}ms`, e.message, e.cause?.code, e.cause?.message);
+              }
+            }
+          }
+          JS
+          node check.mjs
