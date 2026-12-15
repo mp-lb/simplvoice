@@ -12,7 +12,7 @@ export type Config = {
   history: boolean;
   openrouter: { transcription_model: string; cleanup_model: string };
   endpoint: { url: string; model: string };
-  cleanup: { enabled: boolean; instructions: string };
+  cleanup: { enabled: boolean; level: "strict" | "intent" | "clarity"; instructions: string };
 };
 
 export type ModelInfo = {

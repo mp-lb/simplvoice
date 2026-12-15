@@ -201,6 +201,12 @@ function Models({ status }: { status: Status }) {
   );
 }
 
+const cleanupLevels = [
+  ["strict", "Strict", "Fix misheard words, punctuation and capitals. Keep your wording."],
+  ["intent", "Correct obvious slips", "Also fix a slip of the tongue or a spoken acronym when the meaning is clear. Keep your phrasing."],
+  ["clarity", "Rewrite for clarity", "Allow rephrasing and reordering while keeping every detail and your tone."],
+] as const;
+
 function Cleanup({ status, update }: { status: Status; update: Update }) {
   const [editing, setEditing] = useState(false);
   const { config } = status;
@@ -219,6 +225,25 @@ function Cleanup({ status, update }: { status: Status; update: Update }) {
         disabled={!hasKey}
         onChange={(on) => update((c) => (c.cleanup.enabled = on))}
       />
+      <RadioGroup
+        aria-label="Cleanup level"
+        value={config.cleanup.level}
+        onValueChange={(value) => {
+          const level = cleanupLevels.find(([id]) => id === value)?.[0];
+          if (level) update((c) => (c.cleanup.level = level));
+        }}
+        className="gap-0 divide-y"
+      >
+        {cleanupLevels.map(([level, title, subtitle]) => (
+          <Row
+            key={level}
+            htmlFor={`cleanup-${level}`}
+            prefix={<RadioGroupItem id={`cleanup-${level}`} value={level} />}
+            title={title}
+            subtitle={subtitle}
+          />
+        ))}
+      </RadioGroup>
       <Field
         label="Model"
         value={config.openrouter.cleanup_model}
@@ -255,8 +280,7 @@ function InstructionsDialog(props: { value: string; close: (value: string | null
       <DialogHeader>
         <DialogTitle>Your instructions</DialogTitle>
         <DialogDescription>
-          Cleanup already fixes misheard words, punctuation and capitals, using your dictionary. Add
-          anything else you want, such as “Use British spelling” or “No em dashes”.
+          Add preferences that fit your cleanup level, such as “Use British spelling” or “No em dashes”.
         </DialogDescription>
       </DialogHeader>
       <Textarea autoFocus className="min-h-48" value={text} onChange={(e) => setText(e.target.value)} />

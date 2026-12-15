@@ -409,6 +409,7 @@ impl State {
         Some(cloud::Cleanup {
             key: self.keys.get(cloud::OPENROUTER)?.clone(),
             model: model.to_string(),
+            level: config.cleanup.level,
             instructions: config.cleanup.instructions.clone(),
             glossary: dictionary::glossary(&self.dictionary),
         })

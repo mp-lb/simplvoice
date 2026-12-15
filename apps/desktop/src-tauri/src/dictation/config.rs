@@ -67,11 +67,21 @@ impl Default for Endpoint {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CleanupLevel {
+    #[default]
+    Strict,
+    Intent,
+    Clarity,
+}
+
 /// Cleaning up each dictation with an LLM on OpenRouter.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Cleanup {
     pub enabled: bool,
+    pub level: CleanupLevel,
     /// The user's own instructions, added to what cleanup always does.
     /// Empty for none.
     pub instructions: String,
@@ -97,5 +107,25 @@ impl Config {
         std::fs::create_dir_all(path.parent().unwrap())?;
         std::fs::write(path, toml::to_string_pretty(self)?)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_cleanup_settings_default_to_strict_and_save_new_levels() {
+        let mut config: Config =
+            toml::from_str("[cleanup]\nenabled = true\ninstructions = 'UK'").unwrap();
+        assert!(config.cleanup.enabled);
+        assert_eq!(config.cleanup.instructions, "UK");
+        assert_eq!(config.cleanup.level, CleanupLevel::Strict);
+        config.cleanup.level = CleanupLevel::Intent;
+        let saved = toml::to_string(&config).unwrap();
+        assert_eq!(
+            toml::from_str::<Config>(&saved).unwrap().cleanup.level,
+            CleanupLevel::Intent
+        );
     }
 }
