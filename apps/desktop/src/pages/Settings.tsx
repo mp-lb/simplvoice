@@ -21,7 +21,6 @@ import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { UpdateRow } from "../updates";
 import {
   api,
   ENDPOINT,
@@ -58,7 +57,6 @@ export function SettingsPage({ status }: { status: Status }) {
             </Button>
           }
         />
-        <UpdateRow />
       </Section>
       <Models status={status} />
       <Cleanup status={status} update={update} />

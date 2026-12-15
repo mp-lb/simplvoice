@@ -4,7 +4,7 @@ Voice dictation for Linux (GNOME on Wayland) and Macs with Apple Silicon. Press 
 
 ## Install
 
-Download it from [mp-lb.dev](https://mp-lb.dev/projects/simplvoice): a DMG for Macs with Apple Silicon, or a DEB (Debian, Ubuntu), an RPM (Fedora) or an AppImage for Linux, on x64 and arm64. It updates itself: when a new version is out, **Settings** offers to install it. There are Intel Mac and Windows downloads too, but simplvoice doesn't work there yet; they say so, and update to the real app once it does.
+Download it from [mp-lb.dev](https://mp-lb.dev/projects/simplvoice): a DMG for Macs with Apple Silicon, or a DEB (Debian, Ubuntu), an RPM (Fedora) or an AppImage for Linux, on x64 and arm64. The window checks for updates when it opens and every hour while open. When an update has downloaded, click **Install and restart** above any tab. Fedora may ask for your password. There are Intel Mac and Windows downloads too, but simplvoice doesn't work there yet; they say so, and update to the real app once it does.
 
 On a Mac, macOS asks for the microphone the first time you dictate. simplvoice keeps running after you close its window; open it again from Launchpad or Finder.
 

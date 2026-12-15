@@ -16,6 +16,7 @@ import {
 import { DictionaryPage } from "./pages/Dictionary";
 import { HistoryPage } from "./pages/History";
 import { SettingsPage } from "./pages/Settings";
+import { UpdateRow } from "./updates";
 
 export function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -52,6 +53,9 @@ export function App() {
             <TabsTrigger value="settings">Settings</TabsTrigger>
           </TabsList>
           <span className="ml-auto text-xs text-muted-foreground">{snapshot.status.text}</span>
+        </div>
+        <div className="mx-auto max-w-3xl px-4">
+          <UpdateRow busy={snapshot.status.state !== "idle"} />
         </div>
       </div>
       <div className="flex-1 overflow-y-auto">

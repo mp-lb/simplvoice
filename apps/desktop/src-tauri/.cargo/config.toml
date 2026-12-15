@@ -1,0 +1,3 @@
+# Whisper must run on the user's CPU even when the release runner has AVX-512.
+[env]
+GGML_NATIVE = "OFF"
