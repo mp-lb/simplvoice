@@ -11,7 +11,7 @@
     "package:local": "tauri build --no-sign --config \"{\\\"bundle\\\":{\\\"createUpdaterArtifacts\\\":false}}\""
   },
   "dependencies": {
-    "@mp-lb/theme": "github:mp-lb/shad#edda33c88487702d5ed37b525572e8ed7beb5dd7",
+    "@mp-lb/theme": "github:mp-lb/shad#0ec05a2ab98290b561b6d50b8adcdf6eafa3d64e",
     "@phosphor-icons/react": "^2.1.10",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-dialog": "2.9.0",
