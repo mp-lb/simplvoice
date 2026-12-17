@@ -3872,6 +3872,7 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
+ "tempfile",
  "toml",
  "transcribe-rs",
  "ureq",

@@ -3,6 +3,7 @@
 pub mod autostart;
 pub mod bubble;
 pub mod clipboard;
+pub mod rpm;
 pub mod runtime;
 pub mod secrets;
 pub mod shortcut;

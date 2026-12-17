@@ -30,6 +30,7 @@ ureq = "3"
 # Desktops simplvoice runs on. Keep in step with `supported` in build.rs.
 [target.'cfg(target_os = "linux")'.dependencies]
 gio = "0.22"
+tempfile = "3"
 transcribe-rs = { version = "0.3.12", features = ["whisper-vulkan", "onnx"] }
 
 # Apple Silicon only: ONNX Runtime has no build for Intel Macs, so Parakeet

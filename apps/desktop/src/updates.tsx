@@ -1,7 +1,9 @@
+import { BundleType, getBundleType } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+
 import { Row } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { message } from "./api";
@@ -11,7 +13,8 @@ import { message } from "./api";
 const checkInterval = 60 * 60 * 1000;
 
 export function UpdateRow({ busy = false }: { busy?: boolean }) {
-  const [update, setUpdate] = useState<Update | null>(null);
+  const [update, setUpdate] = useState<{ version: string; currentVersion: string; install: () => Promise<void> } | null>(null);
+  const [error, setError] = useState("");
   const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
@@ -22,9 +25,16 @@ export function UpdateRow({ busy = false }: { busy?: boolean }) {
       try {
         next = await check();
         if (next && !stopped) {
-          await next.download();
+          const candidate = next;
+          let install = () => candidate.install();
+          if (await getBundleType() === BundleType.Rpm) {
+            const rid = await invoke<number>("download_rpm", { rid: candidate.rid });
+            install = () => invoke<void>("install_rpm", { rid });
+          } else {
+            await candidate.download();
+          }
           if (!stopped) {
-            setUpdate(next);
+            setUpdate({ version: candidate.version, currentVersion: candidate.currentVersion, install });
             return;
           }
         }
@@ -43,19 +53,21 @@ export function UpdateRow({ busy = false }: { busy?: boolean }) {
 
   if (!update) return null;
   const install = async () => {
+    setError("");
     setInstalling(true);
     try {
       await update.install();
       await relaunch();
     } catch (e) {
-      toast.error(`Couldn't install the update: ${message(e)}`);
+      setError(message(e));
       setInstalling(false);
     }
   };
   return (
     <Row
       title={`simplvoice ${update.version} is ready`}
-      subtitle={busy ? "Finish dictating to update." : `You have ${update.currentVersion}.`}
+      selectable
+      subtitle={error ? <span role="alert">{error}</span> : busy ? "Finish dictating to update." : `You have ${update.currentVersion}.`}
       actions={
         <Button size="sm" disabled={installing || busy} onClick={() => void install()}>
           {installing ? "Installing…" : "Install and restart"}

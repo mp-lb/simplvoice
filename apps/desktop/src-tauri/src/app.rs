@@ -23,6 +23,10 @@ pub fn run(background: bool) -> ExitCode {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "linux")]
+            platform::rpm::download_rpm,
+            #[cfg(target_os = "linux")]
+            platform::rpm::install_rpm,
             snapshot,
             set_config,
             set_key,
