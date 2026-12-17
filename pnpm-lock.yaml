@@ -186,8 +186,8 @@ importers:
   .:
     devDependencies:
       '@mp-lb/arcnet':
-        specifier: 0.7.64
-        version: 0.7.64
+        specifier: 0.7.73
+        version: 0.7.73
 
   apps/desktop:
     dependencies:
@@ -601,8 +601,8 @@ packages:
     resolution: {integrity: sha512-+dFfxiExDbgLF9rvHgEHbgXUwtl2aGjHNcnPZpnlakm8CSqGj6a47tOJhHAvyk2dwiwZurvtszEtmfrfn3iI5g==}
     engines: {node: '>=20'}
 
-  '@mp-lb/arcnet@0.7.64':
-    resolution: {integrity: sha512-Zr39OFNhIrq0UF13LTC9lDNYCynMXqztob0QiVy/4MPodVcSEU5h+VbzbvQnZmjo9a+JWWHA7T4I0yVvUHZzIw==}
+  '@mp-lb/arcnet@0.7.73':
+    resolution: {integrity: sha512-88WjAHsU1vjNmBU3GBTzvW0bLTYCi8suZxeAOLQJaHnMaJx772+BkY+Q7KfMh0mqxkQVs0vgspPXwYWxvtpcLg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -3124,7 +3124,7 @@ snapshots:
       '@opentelemetry/api': 1.9.1
       zod: 4.6.7
 
-  '@mp-lb/arcnet@0.7.64':
+  '@mp-lb/arcnet@0.7.73':
     dependencies:
       '@mp-lb/code-signing': 0.1.1
       '@mp-lb/forum-secrets': 0.2.7
