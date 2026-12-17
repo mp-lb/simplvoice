@@ -5,6 +5,7 @@
 import { CaretDownIcon, TrashIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { Appearance } from "@/components/Appearance";
 import { IconButton, Row, Section } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -71,6 +72,7 @@ export function SettingsPage({ status }: { status: Status }) {
           onChange={(on) => update((c) => (c.history = on))}
         />
       </Section>
+      <Appearance />
       <Bubble />
       <Startup />
     </>

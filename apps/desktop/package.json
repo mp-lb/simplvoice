@@ -11,7 +11,7 @@
     "package:local": "tauri build --no-sign --config \"{\\\"bundle\\\":{\\\"createUpdaterArtifacts\\\":false}}\""
   },
   "dependencies": {
-    "@fontsource-variable/ibm-plex-sans": "5.3.1",
+    "@mp-lb/theme": "github:mp-lb/shad#edda33c88487702d5ed37b525572e8ed7beb5dd7",
     "@phosphor-icons/react": "^2.1.10",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-dialog": "2.9.0",

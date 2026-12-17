@@ -28,7 +28,7 @@ export function Section(props: {
         <header className="flex items-end gap-3">
           <div className="flex-1">
             {props.title && (
-              <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <h2 className="font-heading text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                 {props.title}
               </h2>
             )}

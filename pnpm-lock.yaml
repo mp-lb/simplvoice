@@ -191,9 +191,9 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@fontsource-variable/ibm-plex-sans':
-        specifier: 5.3.1
-        version: 5.3.1
+      '@mp-lb/theme':
+        specifier: github:mp-lb/shad#edda33c88487702d5ed37b525572e8ed7beb5dd7
+        version: https://codeload.github.com/mp-lb/shad/tar.gz/edda33c88487702d5ed37b525572e8ed7beb5dd7(react@19.3.1)
       '@phosphor-icons/react':
         specifier: ^2.1.10
         version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -571,8 +571,20 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/ibm-plex-sans@5.3.1':
-    resolution: {integrity: sha512-q1+RXYULMId4Bi579nef8g5v1frmpfniMguOQrVzENha/xDrXlwP2WNl6hkZuNm0lLfHKHIaxVpZX85TKnaoyw==}
+  '@fontsource-variable/figtree@5.3.0':
+    resolution: {integrity: sha512-VRVodD7OiG7apQwE8/2fMjaqpY/a0qRJqL5HtYj8CKIVps+9amaFcdfKmDIf7iqYQx6iPLlArVXAfKeIZmVcNQ==}
+
+  '@fontsource-variable/hanken-grotesk@5.3.0':
+    resolution: {integrity: sha512-DOd0FqL+3cH2dfNy0JtSq9tUfxBz5mLmHMjTU0DOr3E9Zo6wxuatCl53DIPNrSPgCsnuKyM739BTIG5glCLirw==}
+
+  '@fontsource-variable/ibm-plex-sans@5.3.0':
+    resolution: {integrity: sha512-agG8tXFEo0hD9+J7npa4vbbWult52eMLVaQ6WQRlhs/iCAojrMAoejru85W9HTVXHfyUj96KM7gp/KGAS87XaQ==}
+
+  '@fontsource-variable/inter@5.3.0':
+    resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
+
+  '@fontsource/spectral@5.3.0':
+    resolution: {integrity: sha512-2TL5WWGOZj4SIsBmPFEzKeA60tXXd1Qp1OqaaVEWkJL8IfSGLk6YmiusmC441iFkdJDIuFelu1r8lhCmQUU3mw==}
 
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
@@ -615,6 +627,12 @@ packages:
     resolution: {integrity: sha512-hXZmMa4jQuRGb03e8k1Z3BV04YUAlBA4Nt3G0MGIxjW3yiinRpqrm+X/voNOu15d+hVnZxf59ZH2QPrzB3F64A==}
     engines: {node: '>=20'}
     hasBin: true
+
+  '@mp-lb/theme@https://codeload.github.com/mp-lb/shad/tar.gz/edda33c88487702d5ed37b525572e8ed7beb5dd7':
+    resolution: {gitHosted: true, tarball: https://codeload.github.com/mp-lb/shad/tar.gz/edda33c88487702d5ed37b525572e8ed7beb5dd7}
+    version: 0.1.0
+    peerDependencies:
+      react: ^19.0.0
 
   '@nodelib/fs.scandir@2.1.5':
     resolution: {integrity: sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g==}
@@ -3091,7 +3109,15 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/ibm-plex-sans@5.3.1': {}
+  '@fontsource-variable/figtree@5.3.0': {}
+
+  '@fontsource-variable/hanken-grotesk@5.3.0': {}
+
+  '@fontsource-variable/ibm-plex-sans@5.3.0': {}
+
+  '@fontsource-variable/inter@5.3.0': {}
+
+  '@fontsource/spectral@5.3.0': {}
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
@@ -3139,6 +3165,15 @@ snapshots:
       zod: 4.4.1
 
   '@mp-lb/forum-secrets@0.2.7': {}
+
+  '@mp-lb/theme@https://codeload.github.com/mp-lb/shad/tar.gz/edda33c88487702d5ed37b525572e8ed7beb5dd7(react@19.3.1)':
+    dependencies:
+      '@fontsource-variable/figtree': 5.3.0
+      '@fontsource-variable/hanken-grotesk': 5.3.0
+      '@fontsource-variable/ibm-plex-sans': 5.3.0
+      '@fontsource-variable/inter': 5.3.0
+      '@fontsource/spectral': 5.3.0
+      react: 19.3.1
 
   '@nodelib/fs.scandir@2.1.5':
     dependencies:
