@@ -58,8 +58,8 @@ fn run(rx: mpsc::Receiver<Request>, events: impl Fn(Event)) {
             Request::Transcribe(samples) => {
                 let result = match loaded.as_mut() {
                     None => Err("No model is loaded".to_string()),
-                    Some((_, model)) => model
-                        .transcribe(&samples, &TranscribeOptions::default())
+                    Some((id, model)) => model
+                        .transcribe(&samples, &options(id))
                         .map(|r| r.text)
                         .map_err(|e| e.to_string()),
                 };
@@ -85,4 +85,28 @@ fn load(id: &'static str) -> Result<Model, String> {
     };
     log::info!("loaded {id} in {:?}", started.elapsed());
     Ok(loaded)
+}
+
+// Language detection runs an extra encoder pass, even for English-only models.
+fn options(id: &str) -> TranscribeOptions {
+    TranscribeOptions {
+        language: id.ends_with(".en").then(|| "en".into()),
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skip_detection_only_for_english_models() {
+        for model in models::CATALOG {
+            let language = match model.id {
+                "whisper-base.en" | "whisper-small.en" => Some("en"),
+                _ => None,
+            };
+            assert_eq!(options(model.id).language.as_deref(), language);
+        }
+    }
 }

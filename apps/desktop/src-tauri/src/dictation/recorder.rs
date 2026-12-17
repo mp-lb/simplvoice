@@ -4,13 +4,14 @@
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 pub const TARGET_RATE: u32 = 16_000;
 
 pub struct Recorder {
     stream: cpal::Stream,
-    samples: Arc<Mutex<Vec<f32>>>,
+    audio: Arc<Audio>,
     rate: u32,
 }
 
@@ -25,9 +26,17 @@ impl Recorder {
         let config = device.default_input_config()?;
         let rate = config.sample_rate();
         let channels = config.channels() as usize;
-        let samples = Arc::new(Mutex::new(Vec::with_capacity(rate as usize * 60)));
+        let audio = Arc::new(Audio {
+            buffer: Mutex::new(Buffer {
+                samples: Vec::with_capacity(rate as usize * 60),
+                stop: None,
+                done: false,
+            }),
+            drained: Condvar::new(),
+        });
         let sink = Sink {
-            samples: samples.clone(),
+            audio: audio.clone(),
+            rate,
             channels,
             chunk: (rate / 100) as usize,
             peak: 0.0,
@@ -44,21 +53,43 @@ impl Recorder {
         stream.play()?;
         Ok(Self {
             stream,
-            samples,
+            audio,
             rate,
         })
     }
 
     /// Stops recording and returns the audio as 16 kHz mono.
     pub fn finish(self) -> Vec<f32> {
+        // A callback may still owe us audio captured before the shortcut.
+        // Bound the wait in case the device stalls or its clock is unreliable.
+        let mut buffer = self.audio.buffer.lock().unwrap();
+        buffer.stop = Some(self.stream.now());
+        let (mut buffer, _) = self
+            .audio
+            .drained
+            .wait_timeout_while(buffer, Duration::from_millis(40), |b| !b.done)
+            .unwrap();
+        let samples = std::mem::take(&mut buffer.samples);
+        drop(buffer);
         drop(self.stream);
-        let samples = std::mem::take(&mut *self.samples.lock().unwrap());
         resample(&samples, self.rate, TARGET_RATE)
     }
 }
 
+struct Audio {
+    buffer: Mutex<Buffer>,
+    drained: Condvar,
+}
+
+struct Buffer {
+    samples: Vec<f32>,
+    stop: Option<cpal::StreamInstant>,
+    done: bool,
+}
+
 struct Sink {
-    samples: Arc<Mutex<Vec<f32>>>,
+    rate: u32,
+    audio: Arc<Audio>,
     channels: usize,
     chunk: usize,
     peak: f32,
@@ -67,15 +98,29 @@ struct Sink {
 }
 
 impl Sink {
-    fn push<T: Sample>(&mut self, data: &[T])
+    fn push<T: Sample>(&mut self, data: &[T], capture: cpal::StreamInstant)
     where
         f32: FromSample<T>,
     {
-        let mut out = self.samples.lock().unwrap();
-        for frame in data.chunks(self.channels) {
+        let mut buffer = self.audio.buffer.lock().unwrap();
+        if buffer.done {
+            return;
+        }
+        let frames = data.chunks_exact(self.channels);
+        let mut count = frames.len();
+        if let Some(stop) = buffer.stop {
+            let remaining =
+                (stop.duration_since(capture).as_secs_f64() * self.rate as f64).round() as usize;
+            if remaining <= count {
+                count = remaining;
+                buffer.done = true;
+                self.audio.drained.notify_one();
+            }
+        }
+        for frame in frames.take(count) {
             let mono =
                 frame.iter().map(|s| f32::from_sample(*s)).sum::<f32>() / self.channels as f32;
-            out.push(mono);
+            buffer.samples.push(mono);
             self.peak = self.peak.max(mono.abs());
             self.count += 1;
             if self.count >= self.chunk {
@@ -98,7 +143,7 @@ where
 {
     Ok(device.build_input_stream(
         config,
-        move |data: &[T], _: &_| sink.push(data),
+        move |data: &[T], info| sink.push(data, info.timestamp().capture),
         |err| log::warn!("audio stream: {err}"),
         None,
     )?)
@@ -125,7 +170,37 @@ fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
 
 #[cfg(test)]
 mod tests {
-    use super::resample;
+    use super::*;
+
+    #[test]
+    fn stops_at_the_capture_time_even_between_callbacks() {
+        let audio = Arc::new(Audio {
+            buffer: Mutex::new(Buffer {
+                samples: vec![],
+                stop: Some(cpal::StreamInstant::new(1, 3_000_000)),
+                done: false,
+            }),
+            drained: Condvar::new(),
+        });
+        let mut sink = Sink {
+            audio: audio.clone(),
+            rate: 1000,
+            channels: 2,
+            chunk: 10,
+            peak: 0.0,
+            count: 0,
+            on_level: Box::new(|_| {}),
+        };
+        for ms in [0, 2, 4] {
+            sink.push(
+                &[0.5_f32, 0.5, 1.0, 1.0],
+                cpal::StreamInstant::new(1, ms * 1_000_000),
+            );
+        }
+        let buffer = audio.buffer.lock().unwrap();
+        assert!(buffer.done);
+        assert_eq!(buffer.samples, [0.5, 1.0, 0.5]);
+    }
 
     #[test]
     fn resample_keeps_duration() {
