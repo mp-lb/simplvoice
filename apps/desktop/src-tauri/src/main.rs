@@ -26,7 +26,7 @@ Usage:
   simplvoice --background    start without opening the window
   simplvoice toggle          start recording, or stop and transcribe
   simplvoice stop            stop recording and transcribe
-  simplvoice cancel          stop without transcribing
+  simplvoice cancel          cancel without copying, keeping the audio if history is on
   simplvoice quit            quit the running simplvoice
 ";
 

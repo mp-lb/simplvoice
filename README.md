@@ -39,7 +39,7 @@ simplvoice                 # open the window (starts simplvoice if needed)
 simplvoice --background    # start without opening the window
 simplvoice toggle          # start recording, or stop and transcribe
 simplvoice stop            # stop recording and transcribe
-simplvoice cancel          # stop without transcribing
+simplvoice cancel          # cancel without copying, keeping the audio if history is on
 simplvoice quit            # quit the running simplvoice
 ```
 
@@ -73,7 +73,7 @@ Choose a level under **Settings → Cleanup**. **Strict** (the default) fixes tr
 - `apps/desktop/src-tauri/src/dictation/` is dictation itself (recording, models, transcription, history, the dictionary), and knows nothing about the desktop. `src-tauri/src/platform/` is what each desktop does its own way: the clipboard, API keys, the shortcut, the bubble and start at login: GNOME on Wayland, and macOS.
 - Speech recognition comes from [transcribe-rs](https://crates.io/crates/transcribe-rs), on a worker thread.
 - On Linux, `$XDG_RUNTIME_DIR/simplvoice/` also holds `state`, `outcome.json` and `audio.sock` (level frames at 100 Hz).
-- The recording bubble is a GNOME Shell extension (`apps/desktop/src-tauri/data/gnome-shell/simplvoice-bubble@mp-lb.dev`) that reads those files: a level meter and stop button while recording (Escape cancels), then the result. GNOME doesn't let apps draw overlays, so it has to live in the shell. The binary embeds its files; the Settings tab installs and enables it (it starts at the next login), and each launch updates an installed copy, which the extension hot-reloads. On a Mac the bubble is a small window of simplvoice's own that floats above the others.
+- The recording bubble is a GNOME Shell extension (`apps/desktop/src-tauri/data/gnome-shell/simplvoice-bubble@mp-lb.dev`) that reads those files: a level meter and stop button while recording (Escape cancels without copying and keeps the recording when history is on), then the result. GNOME doesn't let apps draw overlays, so it has to live in the shell. The binary embeds its files; the Settings tab installs and enables it (it starts at the next login), and each launch updates an installed copy, which the extension hot-reloads. On a Mac the bubble is a small window of simplvoice's own that floats above the others.
 
 ## Contributing
 

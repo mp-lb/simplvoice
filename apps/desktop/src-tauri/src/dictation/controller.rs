@@ -719,16 +719,20 @@ impl State {
 
     pub fn cancel(&mut self) {
         match std::mem::replace(&mut self.dictation, Dictation::Idle) {
-            Dictation::Recording(recorder) => drop(recorder),
+            Dictation::Recording(recorder) => {
+                if self.config.history {
+                    let samples = recorder.finish();
+                    if !samples.is_empty() {
+                        self.record(&samples);
+                    }
+                }
+            }
             Dictation::Transcribing => {
                 // Transcribing can't be interrupted; drop its result instead.
                 self.discard_result = true;
                 self.dictation = Dictation::Transcribing;
-                // A cancelled dictation isn't kept; a recording transcribed
-                // again stays as it was.
-                if let Some(Job { at_ms, fresh: true }) = self.job.take() {
-                    self.delete_history_entry(at_ms);
-                }
+                // Keep the saved recording and any previous transcript.
+                self.job = None;
                 self.changed.history = true;
                 return;
             }
