@@ -134,16 +134,16 @@ pub fn merge(mut entries: Vec<Entry>, new: impl IntoIterator<Item = Entry>) -> V
 
 /// The words to expect, as hints for a cloud model: each word and
 /// replacement target once. Snippets
-/// aren't words to recognise, so they're left out. `None` if there are none.
-pub fn hints(entries: &[Entry]) -> Option<String> {
+/// aren't words to recognise, so they're left out.
+pub fn hints(entries: &[Entry]) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
-    let terms: Vec<&str> = entries
+    entries
         .iter()
         .filter(|e| !e.is_snippet())
         .map(Entry::to)
         .filter(|to| seen.insert(to.to_lowercase()))
-        .collect();
-    (!terms.is_empty()).then(|| format!("Glossary: {}.", terms.join(", ")))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The dictionary as lines for an LLM's prompt: each word, with what the
@@ -280,8 +280,8 @@ mod tests {
             ("cue", "queue", false),
             ("my email", "hi@example.com", true),
         ]);
-        assert_eq!(hints(&dict).as_deref(), Some("Glossary: ArcNet, queue."));
-        assert_eq!(hints(&[]), None);
+        assert_eq!(hints(&dict), ["ArcNet", "queue"]);
+        assert!(hints(&[]).is_empty());
     }
 
     #[test]

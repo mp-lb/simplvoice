@@ -30,7 +30,7 @@ Then open **simplvoice** from the app grid, download a model, pick a shortcut, t
 
 The window opens on **History**: past dictations, newest first, to copy again or delete. Each one keeps its recording, so you can transcribe it again (say, with a better model), save it as a WAV file, or, if transcription failed or was interrupted, transcribe it then. The top of History shows how much space recordings use (it warns you past 5 GB), and **Free up space** deletes old recordings while keeping their text. History is on by default and stays on this computer; turn it off under **Settings**.
 
-**Dictionary** fixes words the model gets wrong. Add a word to fix its spelling and capitals ("ArcNet"), a replacement for what the model writes instead ("Arknet" → "ArcNet"), or a snippet to insert text exactly by voice ("my email address" → your email). Matches are whole words and ignore case, on every model. Cleanup and OpenRouter transcription also get the words as hints, so they recognise them in the first place. Import and export it as JSON from the ⋮ menu: an array of `{"word": "..."}`, `{"from": "...", "to": "..."}` and `{"from": "...", "to": "...", "snippet": true}`. Importing adds to what's there and replaces entries for the same word.
+**Dictionary** fixes words the model gets wrong. Add a word to fix its spelling and capitals ("ArcNet"), a replacement for what the model writes instead ("Arknet" → "ArcNet"), or a snippet to insert text exactly by voice ("my email address" → your email). Matches are whole words and ignore case, on every model. These rules run locally even with cleanup off. Supported cloud models such as GPT Transcribe and Scribe v3 also receive words and replacement targets as recognition hints, excluding snippets. Import and export it as JSON from the ⋮ menu: an array of `{"word": "..."}`, `{"from": "...", "to": "..."}` and `{"from": "...", "to": "...", "snippet": true}`. Importing adds to what's there and replaces entries for the same word.
 
 ## Use
 
@@ -46,6 +46,8 @@ simplvoice quit            # quit the running simplvoice
 On Linux the shortcut is a GNOME custom shortcut that runs `simplvoice toggle`, which starts simplvoice if it isn't running. On a Mac, simplvoice registers the shortcut itself while it runs (turn on **Start at login** so it's always there); the commands above are in `simplvoice.app/Contents/MacOS/simplvoice`.
 
 ## Models
+
+Open **Settings → Model** and type a model name or provider, such as “Scribe”, “OpenRouter” or “Local”. Use ↑ and ↓ to move, Enter to select or Esc to cancel. You can download local models here or choose **Configure cloud services** to set up an API key.
 
 | Model | Runs on | Notes |
 |---|---|---|
@@ -65,7 +67,7 @@ Everything runs locally unless you choose otherwise. Under **Settings → Cloud 
 - **Transcribe with a speech-to-text API**: any OpenAI-compatible `/audio/transcriptions` endpoint, such as Groq (`whisper-large-v3-turbo`, the default) or a server on your own network. The key is optional. Your audio goes to that API.
 - **Clean up with an LLM**: after transcription, local or cloud, an LLM on OpenRouter (`anthropic/claude-haiku-5.5` by default) fixes misheard words using your dictionary, plus any instructions of your own (say, British spelling). Your text goes to OpenRouter. If cleanup fails or the reply is invalid, you get the text as transcribed.
 
-Choose a level under **Settings → Cleanup**. **Strict** (the default) fixes transcription errors, punctuation and capitals while keeping your words. **Correct obvious slips** also resolves clear self-corrections (“Monday, sorry, Tuesday” becomes “Tuesday”) and spoken acronyms. **Rewrite for clarity** allows rephrasing and reordering while asking the model to preserve every detail. Check important dictations, as a model can still change the meaning.
+Cleanup is off by default. Turn it on under **Settings → Cleanup** to choose a level, model and instructions. Turning it off keeps those preferences. **Strict** (the default) fixes transcription errors, punctuation and capitals while keeping your words. **Correct obvious slips** also resolves clear self-corrections (“Monday, sorry, Tuesday” becomes “Tuesday”) and spoken acronyms. **Rewrite for clarity** allows rephrasing and reordering while asking the model to preserve every detail. Check important dictations, as a model can still change the meaning.
 
 ### Compare models on the same recording
 

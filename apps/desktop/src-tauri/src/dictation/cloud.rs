@@ -12,6 +12,7 @@ use std::time::Duration;
 pub const OPENROUTER: &str = "openrouter";
 pub const ENDPOINT: &str = "endpoint";
 
+const ROUTER_API: &str = "https://openrouter.ai/api/v1";
 const OPENROUTER_URL: &str = "https://openrouter.ai/api/v1/chat/completions";
 
 const CLEANUP_PROMPT: &str = r#"Edit a speech-to-text transcript. The user message is JSON data.
@@ -55,6 +56,57 @@ pub enum Transcriber {
     },
 }
 
+// OpenRouter's /audio/transcriptions/models lists keyterms and per-model limits.
+// Unsupported keyterms cause a 400. Keep the prompt for compatible APIs.
+fn hint_fields(url: &str, model: &str, hints: &[String], mut field: impl FnMut(&str, &str)) {
+    if hints.is_empty() {
+        return;
+    }
+    let limit = match (url.trim_end_matches('/'), model) {
+        (
+            ROUTER_API,
+            "assemblyai/universal-3-6-pro"
+            | "assemblyai/universal-3-5-pro"
+            | "inworld/inworld-stt-1.5",
+        ) => 100,
+        (
+            ROUTER_API,
+            "openai/gpt-transcribe"
+            | "openai/gpt-4o-transcribe"
+            | "openai/gpt-4o-mini-transcribe"
+            | "openai/whisper-1"
+            | "elevenlabs/scribe-v3"
+            | "elevenlabs/scribe-v2"
+            | "elevenlabs/scribe-v2-medical"
+            | "deepgram/nova-3"
+            | "nvidia/nemotron-3.5-transcribe"
+            | "mistralai/voxtral-small-transcribe-3-1"
+            | "mistralai/voxtral-mini-transcribe-3-1"
+            | "mistralai/voxtral-small-transcribe-3-0"
+            | "mistralai/voxtral-mini-transcribe-3-0"
+            | "mistralai/voxtral-mini-transcribe"
+            | "microsoft/azure-llm-speech"
+            | "microsoft/mai-transcribe-2.5"
+            | "microsoft/mai-transcribe-2"
+            | "microsoft/mai-transcribe-1.5"
+            | "google/gemini-3.5-transcribe"
+            | "meta/muse-voice-transcribe-1.0"
+            | "x-ai/grok-stt-2.0",
+        ) => 1000,
+        _ => {
+            field("prompt", &format!("Glossary: {}.", hints.join(", ")));
+            return;
+        }
+    };
+    for term in hints
+        .iter()
+        .filter(|term| term.chars().count() <= 100)
+        .take(limit)
+    {
+        field("keyterms[]", term);
+    }
+}
+
 impl Transcriber {
     pub fn openrouter(config: &OpenRouter, key: String) -> Option<Self> {
         let model = config
@@ -67,7 +119,7 @@ impl Transcriber {
         }
         Some(if config.speech_model.is_some() {
             Self::Endpoint {
-                url: "https://openrouter.ai/api/v1".into(),
+                url: ROUTER_API.into(),
                 key: Some(key),
                 model: model.into(),
             }
@@ -80,16 +132,17 @@ impl Transcriber {
     }
 
     /// Transcribes 16 kHz mono samples. `hints` lists words to expect.
-    pub fn transcribe(&self, samples: &[f32], hints: Option<&str>) -> anyhow::Result<String> {
+    pub fn transcribe(&self, samples: &[f32], hints: &[String]) -> anyhow::Result<String> {
         let audio = super::wav::encode(samples, super::recorder::TARGET_RATE);
         match self {
             Self::OpenRouter { key, model } => {
                 let mut prompt = "Transcribe this audio exactly as spoken, with punctuation. \
                     Reply with only the transcript, or nothing if no one speaks."
                     .to_string();
-                if let Some(hints) = hints {
-                    prompt.push_str("\n\nThe speaker may use these terms. ");
-                    prompt.push_str(hints);
+                if !hints.is_empty() {
+                    prompt.push_str("\n\nThe speaker may use these terms. Glossary: ");
+                    prompt.push_str(&hints.join(", "));
+                    prompt.push('.');
                 }
                 let body = json!({
                     "model": model,
@@ -119,9 +172,7 @@ impl Transcriber {
                 };
                 field("model", model);
                 field("response_format", "json");
-                if let Some(hints) = hints {
-                    field("prompt", hints);
-                }
+                hint_fields(url, model, hints, field);
                 form.extend_from_slice(
                     format!(
                         "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; \
@@ -288,6 +339,45 @@ fn text_at(body: &Value, pointer: &str) -> anyhow::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_terms_preserve_phrases_and_respect_provider_limits() {
+        let fields = |url, model, terms: &[String]| {
+            let mut fields = Vec::new();
+            hint_fields(url, model, terms, |k, v| {
+                fields.push((k.to_owned(), v.to_owned()))
+            });
+            fields
+        };
+        let terms = ["Acme, Inc.".into(), "ß".repeat(100), "x".repeat(101)];
+        for model in ["openai/gpt-transcribe", "elevenlabs/scribe-v3"] {
+            assert_eq!(
+                fields(ROUTER_API, model, &terms),
+                [
+                    ("keyterms[]".into(), terms[0].clone()),
+                    ("keyterms[]".into(), terms[1].clone())
+                ]
+            );
+            assert!(fields(ROUTER_API, model, &[]).is_empty());
+        }
+        let large = (0..1010).map(|i| i.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            fields(ROUTER_API, "assemblyai/universal-3-6-pro", &large).len(),
+            100
+        );
+        assert_eq!(
+            fields(ROUTER_API, "openai/gpt-transcribe", &large).len(),
+            1000
+        );
+        assert_eq!(
+            fields(
+                "https://api.openai.com/v1",
+                "gpt-transcribe",
+                &["ArcNet".into()]
+            ),
+            [("prompt".into(), "Glossary: ArcNet.".into())]
+        );
+    }
 
     #[test]
     fn openrouter_keeps_chat_settings_and_routes_speech_to_the_fixed_api() {

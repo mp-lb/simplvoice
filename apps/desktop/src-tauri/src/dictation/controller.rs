@@ -705,7 +705,7 @@ impl State {
                 self.background(
                     move || {
                         transcriber
-                            .transcribe(&samples, hints.as_deref())
+                            .transcribe(&samples, &hints)
                             .map_err(|e| e.to_string())
                     },
                     State::transcribed,

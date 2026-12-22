@@ -5,6 +5,7 @@
 import { CaretDownIcon, TrashIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { ModelPicker } from "@/components/ModelPicker";
 import { Appearance } from "@/components/Appearance";
 import { IconButton, Row, Section } from "@/components/layout";
 import { Button } from "@/components/ui/button";
@@ -175,42 +176,34 @@ function Models({ status, update }: { status: Status; update: Update }) {
     }
   });
 
-  const option = (id: string, ready: boolean, title: string, subtitle: string, actions?: ReactNode) => (
-    <Row
-      key={id}
-      htmlFor={`model-${id}`}
-      prefix={<RadioGroupItem id={`model-${id}`} value={id} disabled={!ready} />}
-      title={title}
-      subtitle={subtitle}
-      muted={!ready}
-      actions={actions}
-    />
-  );
-
+  const keyHint = keys[OPENROUTER] ? undefined : "API key required";
   return (
     <Section
       title="Model"
-      description={
-        <>
-          Local models transcribe on this computer. Other models send audio to the service shown.
-          {!keys[OPENROUTER] && " Add an OpenRouter key under Cloud services to enable its models."}
-        </>
-      }
+      description="Local models transcribe on this computer. Other models send audio to the service shown."
     >
-      <RadioGroup value={selected} onValueChange={choose} className="gap-0 divide-y">
-        {status.models.map((model) =>
-          option(
-            model.id,
-            model.downloaded,
-            model.name,
-            `Local · ${model.summary} ${formatSize(model.size)}`,
-            model.progress !== null ? (
+      <ModelPicker
+        selected={selected}
+        choose={choose}
+        configure={() => {
+          const target = document.getElementById("cloud-openrouter");
+          target?.focus();
+          target?.scrollIntoView({ block: "center" });
+        }}
+        choices={[
+          ...status.models.map((model) => ({
+            id: model.id,
+            ready: model.downloaded,
+            name: model.name,
+            provider: "Local",
+            detail: `${model.summary} ${formatSize(model.size)}`,
+            actions: model.progress !== null ? (
               <div className="flex w-28 items-center gap-2 text-xs text-muted-foreground">
                 <Progress value={model.progress * 100} />
                 {Math.round(model.progress * 100)}%
               </div>
             ) : model.downloaded ? (
-              <IconButton label="Delete" onClick={() => void api.deleteModel(model.id)}>
+              <IconButton label={`Delete ${model.name}`} onClick={() => void api.deleteModel(model.id)}>
                 <TrashIcon />
               </IconButton>
             ) : (
@@ -218,24 +211,32 @@ function Models({ status, update }: { status: Status; update: Update }) {
                 Download
               </Button>
             ),
-          ),
-        )}
-        {Array.from(speech, ([id, name]) => option(`speech:${id}`, keys[OPENROUTER], name, "OpenRouter"))}
-        {option(
-          OPENROUTER,
-          keys[OPENROUTER] && !!router.transcription_model.trim(),
-          router.transcription_model === "google/gemini-3.8-flash"
-            ? "Google Gemini 3.8 Flash"
-            : router.transcription_model || "Audio chat model",
-          "OpenRouter · Audio chat",
-        )}
-        {option(
-          ENDPOINT,
-          endpointReady,
-          config.endpoint.model || "Speech-to-text API",
-          endpointReady ? `Speech-to-text API · ${host}` : setUp,
-        )}
-      </RadioGroup>
+          })),
+          ...Array.from(speech, ([id, name]) => ({
+            id: `speech:${id}`,
+            name,
+            ready: keys[OPENROUTER],
+            provider: "OpenRouter",
+            detail: keyHint,
+          })),
+          {
+            id: OPENROUTER,
+            ready: keys[OPENROUTER] && !!router.transcription_model.trim(),
+            name: router.transcription_model === "google/gemini-3.8-flash"
+              ? "Google Gemini 3.8 Flash"
+              : router.transcription_model || "Audio chat model",
+            provider: "OpenRouter",
+            detail: keyHint ?? (router.transcription_model ? "Audio chat" : setUp),
+          },
+          {
+            id: ENDPOINT,
+            ready: endpointReady,
+            name: config.endpoint.model || "Speech-to-text API",
+            provider: host || "Speech-to-text API",
+            detail: endpointReady ? "Speech-to-text API" : setUp,
+          },
+        ]}
+      />
     </Section>
   );
 }
@@ -254,60 +255,64 @@ function Cleanup({ status, update }: { status: Status; update: Update }) {
   return (
     <Section
       title="Cleanup"
-      description="An LLM on OpenRouter fixes what the model got wrong, using your dictionary. It sends the text to OpenRouter and adds a second or so."
+      description="Dictionary spellings, replacements and snippets always apply. Optional cleanup sends the transcript to OpenRouter for an extra editing pass."
     >
       <SwitchRow
         id="cleanup"
         title="Clean up with an LLM"
         subtitle={hasKey ? undefined : "Add an OpenRouter API key under Cloud services below."}
         checked={config.cleanup.enabled}
-        disabled={!hasKey}
+        disabled={!hasKey && !config.cleanup.enabled}
         onChange={(on) => update((c) => (c.cleanup.enabled = on))}
       />
-      <RadioGroup
-        aria-label="Cleanup level"
-        value={config.cleanup.level}
-        onValueChange={(value) => {
-          const level = cleanupLevels.find(([id]) => id === value)?.[0];
-          if (level) update((c) => (c.cleanup.level = level));
-        }}
-        className="gap-0 divide-y"
-      >
-        {cleanupLevels.map(([level, title, subtitle]) => (
-          <Row
-            key={level}
-            htmlFor={`cleanup-${level}`}
-            prefix={<RadioGroupItem id={`cleanup-${level}`} value={level} />}
-            title={title}
-            subtitle={subtitle}
-          />
-        ))}
-      </RadioGroup>
-      <Field
-        label="Model"
-        value={config.openrouter.cleanup_model}
-        onApply={(value) => update((c) => (c.openrouter.cleanup_model = value))}
-      />
-      <Row
-        title="Your instructions"
-        subtitle={<span className="line-clamp-1">{instructions || "None"}</span>}
-        actions={
-          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-        }
-      />
-      <Dialog open={editing} onOpenChange={setEditing}>
-        {editing && (
-          <InstructionsDialog
-            value={config.cleanup.instructions}
-            close={(value) => {
-              setEditing(false);
-              if (value !== null) update((c) => (c.cleanup.instructions = value.trim()));
+      {config.cleanup.enabled && (
+        <>
+          <RadioGroup
+            aria-label="Cleanup level"
+            value={config.cleanup.level}
+            onValueChange={(value) => {
+              const level = cleanupLevels.find(([id]) => id === value)?.[0];
+              if (level) update((c) => (c.cleanup.level = level));
             }}
+            className="gap-0 divide-y"
+          >
+            {cleanupLevels.map(([level, title, subtitle]) => (
+              <Row
+                key={level}
+                htmlFor={`cleanup-${level}`}
+                prefix={<RadioGroupItem id={`cleanup-${level}`} value={level} />}
+                title={title}
+                subtitle={subtitle}
+              />
+            ))}
+          </RadioGroup>
+          <Field
+            label="Model"
+            value={config.openrouter.cleanup_model}
+            onApply={(value) => update((c) => (c.openrouter.cleanup_model = value))}
           />
-        )}
-      </Dialog>
+          <Row
+            title="Your instructions"
+            subtitle={<span className="line-clamp-1">{instructions || "None"}</span>}
+            actions={
+              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            }
+          />
+          <Dialog open={editing} onOpenChange={setEditing}>
+            {editing && (
+              <InstructionsDialog
+                value={config.cleanup.instructions}
+                close={(value) => {
+                  setEditing(false);
+                  if (value !== null) update((c) => (c.cleanup.instructions = value.trim()));
+                }}
+              />
+            )}
+          </Dialog>
+        </>
+      )}
     </Section>
   );
 }
@@ -362,7 +367,7 @@ function Cloud({ status, update }: { status: Status; update: Update }) {
       title="Cloud services"
       description={`Optional, with your own API keys, which are kept in ${KEYRING}. Only what you choose to use is sent.`}
     >
-      <Expander title="OpenRouter" subtitle={keyState(OPENROUTER)}>
+      <Expander id="cloud-openrouter" title="OpenRouter" subtitle={keyState(OPENROUTER)}>
         {keyField(OPENROUTER)}
         <Field
           label="Custom speech model ID"
@@ -401,10 +406,10 @@ function Cloud({ status, update }: { status: Status; update: Update }) {
   );
 }
 
-function Expander(props: { title: string; subtitle: string; children: ReactNode }) {
+function Expander(props: { id?: string; title: string; subtitle: string; children: ReactNode }) {
   return (
     <Collapsible className="group/expander">
-      <CollapsibleTrigger className="w-full text-left hover:bg-muted/50">
+      <CollapsibleTrigger id={props.id} className="w-full text-left hover:bg-muted/50">
         <Row
           title={props.title}
           subtitle={props.subtitle}
