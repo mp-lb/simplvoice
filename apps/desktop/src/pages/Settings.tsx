@@ -17,13 +17,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -66,7 +59,7 @@ export function SettingsPage({ status }: { status: Status }) {
           }
         />
       </Section>
-      <Models status={status} />
+      <Models status={status} update={update} />
       <Cleanup status={status} update={update} />
       <Cloud status={status} update={update} />
       <Shortcut />
@@ -143,12 +136,44 @@ function Field(props: {
   );
 }
 
-function Models({ status }: { status: Status }) {
+const speechModels = new Map([
+  ["openai/gpt-transcribe", "OpenAI GPT Transcribe"],
+  ["elevenlabs/scribe-v3", "ElevenLabs Scribe v3"],
+  ["assemblyai/universal-3-6-pro", "AssemblyAI Universal-3.6 Pro"],
+  ["deepgram/nova-3", "Deepgram Nova-3"],
+  ["google/chirp-3", "Google Chirp 3"],
+  ["mistralai/voxtral-small-transcribe-3-1", "Mistral Voxtral Small 3.1"],
+  ["nvidia/nemotron-3.5-transcribe", "NVIDIA Nemotron 3.5 Transcribe"],
+  ["openai/whisper-large-v3", "Whisper Large v3"],
+]);
+
+// Before 0.1.20, the active ID was the only copy of a custom speech model.
+function customSpeechModel(router: Config["openrouter"]) {
+  const id = router.speech_model;
+  return id && !speechModels.has(id) ? id : router.custom_speech_model;
+}
+
+function Models({ status, update }: { status: Status; update: Update }) {
   const { config, keys } = status;
   const setUp = "Set it up under Cloud services below.";
   const endpointReady = config.endpoint.url.trim() !== "" && config.endpoint.model.trim() !== "";
   const host = config.endpoint.url.split("://").pop()?.split("/")[0] ?? "";
-  const choose = (id: string) => void api.setConfig({ ...config, model: id });
+  const router = config.openrouter;
+  const custom = customSpeechModel(router);
+  const speech = new Map(speechModels);
+  if (custom && !speech.has(custom)) speech.set(custom, custom);
+  const selected = config.model === OPENROUTER && router.speech_model
+    ? `speech:${router.speech_model}`
+    : config.model;
+  const choose = (id: string) => update((next) => {
+    if (id.startsWith("speech:") || id === OPENROUTER) {
+      next.model = OPENROUTER;
+      next.openrouter.custom_speech_model = custom;
+      next.openrouter.speech_model = id === OPENROUTER ? null : id.slice("speech:".length);
+    } else {
+      next.model = id;
+    }
+  });
 
   const option = (id: string, ready: boolean, title: string, subtitle: string, actions?: ReactNode) => (
     <Row
@@ -163,14 +188,22 @@ function Models({ status }: { status: Status }) {
   );
 
   return (
-    <Section title="Model" description="Models run on this computer. Nothing you say leaves it.">
-      <RadioGroup value={config.model} onValueChange={choose} className="gap-0 divide-y">
+    <Section
+      title="Model"
+      description={
+        <>
+          Local models transcribe on this computer. Other models send audio to the service shown.
+          {!keys[OPENROUTER] && " Add an OpenRouter key under Cloud services to enable its models."}
+        </>
+      }
+    >
+      <RadioGroup value={selected} onValueChange={choose} className="gap-0 divide-y">
         {status.models.map((model) =>
           option(
             model.id,
             model.downloaded,
             model.name,
-            `${model.summary} ${formatSize(model.size)}`,
+            `Local · ${model.summary} ${formatSize(model.size)}`,
             model.progress !== null ? (
               <div className="flex w-28 items-center gap-2 text-xs text-muted-foreground">
                 <Progress value={model.progress * 100} />
@@ -187,21 +220,20 @@ function Models({ status }: { status: Status }) {
             ),
           ),
         )}
+        {Array.from(speech, ([id, name]) => option(`speech:${id}`, keys[OPENROUTER], name, "OpenRouter"))}
         {option(
           OPENROUTER,
-          keys[OPENROUTER],
-          "OpenRouter (cloud)",
-          keys[OPENROUTER]
-            ? `${config.openrouter.speech_model ?? config.openrouter.transcription_model}. Sends your audio to OpenRouter.`
-            : `Dedicated speech models or audio chat models like Gemini. ${setUp}`,
+          keys[OPENROUTER] && !!router.transcription_model.trim(),
+          router.transcription_model === "google/gemini-3.8-flash"
+            ? "Google Gemini 3.8 Flash"
+            : router.transcription_model || "Audio chat model",
+          "OpenRouter · Audio chat",
         )}
         {option(
           ENDPOINT,
           endpointReady,
-          "Speech-to-text API (cloud)",
-          endpointReady
-            ? `${config.endpoint.model} at ${host}. Sends your audio there.`
-            : `Any OpenAI-compatible API, such as Groq. ${setUp}`,
+          config.endpoint.model || "Speech-to-text API",
+          endpointReady ? `Speech-to-text API · ${host}` : setUp,
         )}
       </RadioGroup>
     </Section>
@@ -301,60 +333,6 @@ function InstructionsDialog(props: { value: string; close: (value: string | null
   );
 }
 
-const speechModels = new Map([
-  ["openai/gpt-transcribe", "OpenAI GPT Transcribe"],
-  ["elevenlabs/scribe-v3", "ElevenLabs Scribe v3"],
-  ["microsoft/azure-llm-speech", "Microsoft Azure LLM Speech"],
-  ["assemblyai/universal-3-6-pro", "AssemblyAI Universal-3.6 Pro"],
-  ["deepgram/nova-3", "Deepgram Nova-3"],
-  ["google/chirp-3", "Google Chirp 3"],
-  ["mistralai/voxtral-small-transcribe-3-1", "Mistral Voxtral Small 3.1"],
-  ["nvidia/nemotron-3.5-transcribe", "NVIDIA Nemotron 3.5 Transcribe"],
-  ["openai/whisper-large-v3", "Whisper Large v3"],
-]);
-
-function TranscriptionModel({ router, update }: { router: Config["openrouter"]; update: Update }) {
-  const speech = router.speech_model;
-  const chatLabel = "Audio chat (e.g. Gemini)";
-  return (
-    <>
-      <Row
-        title="Transcription model"
-        actions={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm">
-                {speech === null ? chatLabel : speechModels.get(speech) ?? "Custom speech model"}
-                <CaretDownIcon />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuRadioGroup
-                value={speech ?? "chat"}
-                onValueChange={(id) => update((c) => (c.openrouter.speech_model = id === "chat" ? null : id))}
-              >
-                <DropdownMenuRadioItem value="chat">{chatLabel}</DropdownMenuRadioItem>
-                {Array.from(speechModels, ([id, name]) => (
-                  <DropdownMenuRadioItem key={id} value={id}>{name}</DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        }
-      />
-      <Field
-        key={speech ?? "chat"}
-        label={speech === null ? "Audio chat model ID" : "Speech model ID"}
-        value={speech ?? router.transcription_model}
-        onApply={(value) => update((c) => {
-          if (speech === null) c.openrouter.transcription_model = value;
-          else c.openrouter.speech_model = value;
-        })}
-      />
-    </>
-  );
-}
-
 function Cloud({ status, update }: { status: Status; update: Update }) {
   const { config, keys } = status;
   const keyState = (name: string) => (keys[name] ? "Key added" : "No key");
@@ -386,7 +364,22 @@ function Cloud({ status, update }: { status: Status; update: Update }) {
     >
       <Expander title="OpenRouter" subtitle={keyState(OPENROUTER)}>
         {keyField(OPENROUTER)}
-        <TranscriptionModel router={config.openrouter} update={update} />
+        <Field
+          label="Custom speech model ID"
+          value={customSpeechModel(config.openrouter)}
+          onApply={(value) => update((c) => {
+            const router = c.openrouter;
+            if (router.speech_model && !speechModels.has(router.speech_model)) {
+              router.speech_model = value || null;
+            }
+            router.custom_speech_model = value;
+          })}
+        />
+        <Field
+          label="Audio chat model ID"
+          value={config.openrouter.transcription_model}
+          onApply={(value) => update((c) => (c.openrouter.transcription_model = value))}
+        />
       </Expander>
       <Expander
         title="Speech-to-text API"

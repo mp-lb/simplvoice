@@ -61,7 +61,7 @@ On Linux, models live in `~/.local/share/simplvoice/models/<id>/`, settings in `
 
 Everything runs locally unless you choose otherwise. Under **Settings → Cloud services** you can add your own API keys (kept in GNOME Keyring) and then:
 
-- **Transcribe with OpenRouter**: choose a dedicated speech model such as GPT Transcribe or Scribe v3, or use audio chat with Gemini (`google/gemini-3.8-flash` by default). To try another [speech model](https://openrouter.ai/models?output_modalities=transcription), select a speech preset and edit its model ID. Dictionary hint support varies by provider. Your audio goes to OpenRouter.
+- **Transcribe with OpenRouter**: choose a dedicated speech model such as GPT Transcribe or Scribe v3, or use audio chat with Gemini (`google/gemini-3.8-flash` by default). To try another [speech model](https://openrouter.ai/models?output_modalities=transcription), enter its ID under **Cloud services → OpenRouter → Custom speech model ID**, then select it under **Model**. Dictionary hint support varies by provider. Your audio goes to OpenRouter.
 - **Transcribe with a speech-to-text API**: any OpenAI-compatible `/audio/transcriptions` endpoint, such as Groq (`whisper-large-v3-turbo`, the default) or a server on your own network. The key is optional. Your audio goes to that API.
 - **Clean up with an LLM**: after transcription, local or cloud, an LLM on OpenRouter (`anthropic/claude-haiku-5.5` by default) fixes misheard words using your dictionary, plus any instructions of your own (say, British spelling). Your text goes to OpenRouter. If cleanup fails or the reply is invalid, you get the text as transcribed.
 
@@ -69,7 +69,7 @@ Choose a level under **Settings → Cleanup**. **Strict** (the default) fixes tr
 
 ### Compare models on the same recording
 
-Turn off cleanup and keep the dictionary unchanged. Save a copy of the local transcript outside simplvoice. Select **OpenRouter (cloud)** and choose a model under **Cloud services → OpenRouter**. In **History**, choose **Transcribe again** on the same entry. Each successful run replaces its text and clipboard contents, so save each result before switching models. Each cloud run sends the recording to the service and may incur a charge.
+Keep cleanup and the dictionary unchanged. Save a copy of the local transcript outside simplvoice. Choose a model under **Settings → Model**. Each row shows where it runs. In **History**, choose **Transcribe again** on the same entry. Each successful run replaces its text and clipboard contents, so save each result before switching models. Each cloud run sends the recording to the service and may incur a charge.
 
 ## How it works
 

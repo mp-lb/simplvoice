@@ -37,6 +37,8 @@ impl Default for Config {
 pub struct OpenRouter {
     /// A dedicated speech model takes precedence over the audio chat model.
     pub speech_model: Option<String>,
+    /// Remember the user's custom ID when switching to a preset.
+    pub custom_speech_model: String,
     /// An audio chat model, retained when trying dedicated speech models.
     pub transcription_model: String,
     /// A text model, for cleanup.
@@ -47,6 +49,7 @@ impl Default for OpenRouter {
     fn default() -> Self {
         Self {
             speech_model: None,
+            custom_speech_model: String::new(),
             transcription_model: "google/gemini-3.8-flash".into(),
             cleanup_model: "anthropic/claude-haiku-5.5".into(),
         }
