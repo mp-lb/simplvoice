@@ -17,6 +17,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -185,8 +192,8 @@ function Models({ status }: { status: Status }) {
           keys[OPENROUTER],
           "OpenRouter (cloud)",
           keys[OPENROUTER]
-            ? `${config.openrouter.transcription_model}. Sends your audio to OpenRouter.`
-            : `An audio model like Gemini, with your dictionary as hints. ${setUp}`,
+            ? `${config.openrouter.speech_model ?? config.openrouter.transcription_model}. Sends your audio to OpenRouter.`
+            : `Dedicated speech models or audio chat models like Gemini. ${setUp}`,
         )}
         {option(
           ENDPOINT,
@@ -294,6 +301,60 @@ function InstructionsDialog(props: { value: string; close: (value: string | null
   );
 }
 
+const speechModels = new Map([
+  ["openai/gpt-transcribe", "OpenAI GPT Transcribe"],
+  ["elevenlabs/scribe-v3", "ElevenLabs Scribe v3"],
+  ["microsoft/azure-llm-speech", "Microsoft Azure LLM Speech"],
+  ["assemblyai/universal-3-6-pro", "AssemblyAI Universal-3.6 Pro"],
+  ["deepgram/nova-3", "Deepgram Nova-3"],
+  ["google/chirp-3", "Google Chirp 3"],
+  ["mistralai/voxtral-small-transcribe-3-1", "Mistral Voxtral Small 3.1"],
+  ["nvidia/nemotron-3.5-transcribe", "NVIDIA Nemotron 3.5 Transcribe"],
+  ["openai/whisper-large-v3", "Whisper Large v3"],
+]);
+
+function TranscriptionModel({ router, update }: { router: Config["openrouter"]; update: Update }) {
+  const speech = router.speech_model;
+  const chatLabel = "Audio chat (e.g. Gemini)";
+  return (
+    <>
+      <Row
+        title="Transcription model"
+        actions={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm">
+                {speech === null ? chatLabel : speechModels.get(speech) ?? "Custom speech model"}
+                <CaretDownIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup
+                value={speech ?? "chat"}
+                onValueChange={(id) => update((c) => (c.openrouter.speech_model = id === "chat" ? null : id))}
+              >
+                <DropdownMenuRadioItem value="chat">{chatLabel}</DropdownMenuRadioItem>
+                {Array.from(speechModels, ([id, name]) => (
+                  <DropdownMenuRadioItem key={id} value={id}>{name}</DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      />
+      <Field
+        key={speech ?? "chat"}
+        label={speech === null ? "Audio chat model ID" : "Speech model ID"}
+        value={speech ?? router.transcription_model}
+        onApply={(value) => update((c) => {
+          if (speech === null) c.openrouter.transcription_model = value;
+          else c.openrouter.speech_model = value;
+        })}
+      />
+    </>
+  );
+}
+
 function Cloud({ status, update }: { status: Status; update: Update }) {
   const { config, keys } = status;
   const keyState = (name: string) => (keys[name] ? "Key added" : "No key");
@@ -325,11 +386,7 @@ function Cloud({ status, update }: { status: Status; update: Update }) {
     >
       <Expander title="OpenRouter" subtitle={keyState(OPENROUTER)}>
         {keyField(OPENROUTER)}
-        <Field
-          label="Transcription model"
-          value={config.openrouter.transcription_model}
-          onApply={(value) => update((c) => (c.openrouter.transcription_model = value))}
-        />
+        <TranscriptionModel router={config.openrouter} update={update} />
       </Expander>
       <Expander
         title="Speech-to-text API"

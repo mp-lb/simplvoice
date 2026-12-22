@@ -3,7 +3,7 @@
 //! and cleaning up the text with an LLM on OpenRouter. Each call blocks, so
 //! they run on worker threads.
 
-use super::config::CleanupLevel;
+use super::config::{CleanupLevel, OpenRouter};
 use base64::Engine as _;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -56,6 +56,29 @@ pub enum Transcriber {
 }
 
 impl Transcriber {
+    pub fn openrouter(config: &OpenRouter, key: String) -> Option<Self> {
+        let model = config
+            .speech_model
+            .as_ref()
+            .unwrap_or(&config.transcription_model)
+            .trim();
+        if model.is_empty() {
+            return None;
+        }
+        Some(if config.speech_model.is_some() {
+            Self::Endpoint {
+                url: "https://openrouter.ai/api/v1".into(),
+                key: Some(key),
+                model: model.into(),
+            }
+        } else {
+            Self::OpenRouter {
+                key,
+                model: model.into(),
+            }
+        })
+    }
+
     /// Transcribes 16 kHz mono samples. `hints` lists words to expect.
     pub fn transcribe(&self, samples: &[f32], hints: Option<&str>) -> anyhow::Result<String> {
         let audio = super::wav::encode(samples, super::recorder::TARGET_RATE);
@@ -265,6 +288,26 @@ fn text_at(body: &Value, pointer: &str) -> anyhow::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn openrouter_keeps_chat_settings_and_routes_speech_to_the_fixed_api() {
+        let mut config: OpenRouter = toml::from_str("transcription_model = 'custom/chat'").unwrap();
+        let route = |config: &OpenRouter| Transcriber::openrouter(config, "router-key".into());
+        assert!(
+            matches!(route(&config), Some(Transcriber::OpenRouter { model, .. }) if model == "custom/chat")
+        );
+        config.speech_model = Some(" elevenlabs/scribe-v3 ".into());
+        let saved = toml::to_string(&config).unwrap();
+        assert!(matches!(route(&toml::from_str(&saved).unwrap()),
+            Some(Transcriber::Endpoint {url, key: Some(key), model})
+            if url == "https://openrouter.ai/api/v1" && key == "router-key" && model == "elevenlabs/scribe-v3"));
+        config.speech_model = Some(" ".into());
+        assert!(route(&config).is_none());
+        config.speech_model = None;
+        assert!(
+            matches!(route(&config), Some(Transcriber::OpenRouter { model, .. }) if model == "custom/chat")
+        );
+    }
 
     #[test]
     fn dictation_and_glossary_stay_data_at_every_level() {

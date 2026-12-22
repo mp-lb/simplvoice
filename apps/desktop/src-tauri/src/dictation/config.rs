@@ -35,7 +35,9 @@ impl Default for Config {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OpenRouter {
-    /// An audio model, for transcription.
+    /// A dedicated speech model takes precedence over the audio chat model.
+    pub speech_model: Option<String>,
+    /// An audio chat model, retained when trying dedicated speech models.
     pub transcription_model: String,
     /// A text model, for cleanup.
     pub cleanup_model: String,
@@ -44,6 +46,7 @@ pub struct OpenRouter {
 impl Default for OpenRouter {
     fn default() -> Self {
         Self {
+            speech_model: None,
             transcription_model: "google/gemini-3.8-flash".into(),
             cleanup_model: "anthropic/claude-haiku-5.5".into(),
         }

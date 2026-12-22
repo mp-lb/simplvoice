@@ -10,7 +10,7 @@ export const ENDPOINT = "endpoint";
 export type Config = {
   model: string;
   history: boolean;
-  openrouter: { transcription_model: string; cleanup_model: string };
+  openrouter: { speech_model: string | null; transcription_model: string; cleanup_model: string };
   endpoint: { url: string; model: string };
   cleanup: { enabled: boolean; level: "strict" | "intent" | "clarity"; instructions: string };
 };

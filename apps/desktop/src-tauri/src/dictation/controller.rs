@@ -386,10 +386,10 @@ impl State {
         let config = &self.config;
         let non_empty = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_string());
         match config.model.as_str() {
-            cloud::OPENROUTER => Some(cloud::Transcriber::OpenRouter {
-                key: self.keys.get(cloud::OPENROUTER)?.clone(),
-                model: non_empty(&config.openrouter.transcription_model)?,
-            }),
+            cloud::OPENROUTER => cloud::Transcriber::openrouter(
+                &config.openrouter,
+                self.keys.get(cloud::OPENROUTER)?.clone(),
+            ),
             cloud::ENDPOINT => Some(cloud::Transcriber::Endpoint {
                 url: non_empty(&config.endpoint.url)?,
                 key: self.keys.get(cloud::ENDPOINT).cloned(),
