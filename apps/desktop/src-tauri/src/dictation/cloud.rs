@@ -198,6 +198,32 @@ impl Transcriber {
     }
 }
 
+/// The controller uses this message for both History and the error notification.
+pub fn transcription_error(error: anyhow::Error) -> String {
+    use std::io::ErrorKind::*;
+    use ureq::Error;
+
+    let message = match error.downcast_ref::<Error>() {
+        Some(Error::Timeout(_)) => "The transcription service took too long to respond.",
+        Some(Error::HostNotFound | Error::ConnectionFailed) => {
+            "Couldn’t reach the transcription service."
+        }
+        Some(Error::Io(e)) => match e.kind() {
+            BrokenPipe | ConnectionReset | ConnectionAborted | NotConnected | UnexpectedEof => {
+                "Lost the connection to the transcription service."
+            }
+            ConnectionRefused | NetworkUnreachable | HostUnreachable | NetworkDown => {
+                "Couldn’t reach the transcription service."
+            }
+            TimedOut => "The connection timed out.",
+            _ => return error.to_string(),
+        },
+        _ => return error.to_string(),
+    };
+    log::warn!("Cloud transcription connection failed: {error}");
+    format!("{message} Check your internet connection and try again.")
+}
+
 /// A cleanup request, with everything it needs to run on its own thread.
 pub struct Cleanup {
     pub key: String,
@@ -339,6 +365,25 @@ fn text_at(body: &Value, pointer: &str) -> anyhow::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transcription_errors_explain_network_failures_only() {
+        let broken = ureq::Error::Io(std::io::ErrorKind::BrokenPipe.into());
+        assert_eq!(
+            transcription_error(broken.into()),
+            "Lost the connection to the transcription service. Check your internet connection and try again."
+        );
+        assert!(
+            transcription_error(ureq::Error::HostNotFound.into()).contains("Check your internet")
+        );
+        for error in [
+            anyhow::anyhow!("Invalid API key"),
+            ureq::Error::Io(std::io::ErrorKind::InvalidData.into()).into(),
+        ] {
+            let original = error.to_string();
+            assert_eq!(transcription_error(error), original);
+        }
+    }
 
     #[test]
     fn native_terms_preserve_phrases_and_respect_provider_limits() {

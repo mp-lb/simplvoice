@@ -706,7 +706,7 @@ impl State {
                     move || {
                         transcriber
                             .transcribe(&samples, &hints)
-                            .map_err(|e| e.to_string())
+                            .map_err(cloud::transcription_error)
                     },
                     State::transcribed,
                 )
