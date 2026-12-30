@@ -9,6 +9,6 @@
     "package:local": "pnpm --filter simplvoice package:local"
   },
   "devDependencies": {
-    "@mp-lb/arcnet": "0.7.73"
+    "@mplb/arcnet": "0.7.73"
   }
 }

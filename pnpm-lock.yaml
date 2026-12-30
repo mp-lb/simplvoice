@@ -185,7 +185,7 @@ importers:
 
   .:
     devDependencies:
-      '@mp-lb/arcnet':
+      '@mplb/arcnet':
         specifier: 0.7.73
         version: 0.7.73
 
@@ -613,18 +613,18 @@ packages:
     resolution: {integrity: sha512-+dFfxiExDbgLF9rvHgEHbgXUwtl2aGjHNcnPZpnlakm8CSqGj6a47tOJhHAvyk2dwiwZurvtszEtmfrfn3iI5g==}
     engines: {node: '>=20'}
 
-  '@mp-lb/arcnet@0.7.73':
-    resolution: {integrity: sha512-88WjAHsU1vjNmBU3GBTzvW0bLTYCi8suZxeAOLQJaHnMaJx772+BkY+Q7KfMh0mqxkQVs0vgspPXwYWxvtpcLg==}
+  '@mplb/arcnet@0.7.73':
+    resolution: {integrity: sha512-onqa8T667sic4DlQBkPk6MgADUqkW9Vb0Vw5Vl8rvRiHT18FMfzDhHpM3xzI6T1ZDTzcV4Uv0hc1UVintNJCmg==}
     engines: {node: '>=22'}
     hasBin: true
 
-  '@mp-lb/code-signing@0.1.1':
-    resolution: {integrity: sha512-kUgS+ABSu2AEDmm0YX6bZ892hPXA/r9UgIqZSwFcvIYoyI2TuXK2KP2cF6pFyebykBMq9A+J1WwkQXDwDwVjcw==}
+  '@mplb/code-signing@0.1.1':
+    resolution: {integrity: sha512-+vEylWpDPn4QvxgKHncnS/UemA/iTWglBCmOmh4j3dxGqNy2cs0AdMgqvxsKWg8eNWxg1R91SFxWdCDcpvlqVw==}
     engines: {node: '>=22'}
     hasBin: true
 
-  '@mp-lb/forum-secrets@0.2.7':
-    resolution: {integrity: sha512-hXZmMa4jQuRGb03e8k1Z3BV04YUAlBA4Nt3G0MGIxjW3yiinRpqrm+X/voNOu15d+hVnZxf59ZH2QPrzB3F64A==}
+  '@mplb/forum-secrets@0.2.7':
+    resolution: {integrity: sha512-LH7lysWZKkLhKgYJ5ksyq+O5hDBeTfd98VPNAjTY491F3teTMxrv/HYsn1aLyBoKF9pSHzD7LcaG7t5Zbm2xhg==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -3150,21 +3150,21 @@ snapshots:
       '@opentelemetry/api': 1.9.1
       zod: 4.6.7
 
-  '@mp-lb/arcnet@0.7.73':
+  '@mplb/arcnet@0.7.73':
     dependencies:
-      '@mp-lb/code-signing': 0.1.1
-      '@mp-lb/forum-secrets': 0.2.7
+      '@mp-lb/code-signing': '@mplb/code-signing@0.1.1'
+      '@mp-lb/forum-secrets': '@mplb/forum-secrets@0.2.7'
       commander: 14.0.3
       esbuild: 0.27.7
       yaml: 2.8.1
       zod: 4.4.1
 
-  '@mp-lb/code-signing@0.1.1':
+  '@mplb/code-signing@0.1.1':
     dependencies:
       commander: 14.0.3
       zod: 4.4.1
 
-  '@mp-lb/forum-secrets@0.2.7': {}
+  '@mplb/forum-secrets@0.2.7': {}
 
   '@mp-lb/theme@https://codeload.github.com/mp-lb/shad/tar.gz/0ec05a2ab98290b561b6d50b8adcdf6eafa3d64e(react@19.3.1)':
     dependencies:

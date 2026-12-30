@@ -10,3 +10,4 @@ saveExact: true
 # Consume our own releases immediately; age-check third-party packages.
 minimumReleaseAgeExclude:
   - '@mp-lb/*'
+  - '@mplb/*'
